@@ -35,8 +35,9 @@ or \code{"all"} if it has none.}
 \item{rprofPrefix}{If not \code{NA}, the run is profiled with \code{\link[=Rprof]{Rprof()}} to
 \verb{<rprofPrefix>_<elf>_<pid>.out}.}
 
-\item{uploadDir}{The Google Drive folder that a finished \code{"all"} job saves its simList to with
-\code{SpaDES.project::outSaveTarUpload()}, or \code{NULL} for no upload. A failed upload only warns.}
+\item{uploadDir}{Where a finished \code{"all"} job saves its simList with
+\code{SpaDES.project::outSaveTarUpload()}: a Google Drive folder or a public S3 folder URL (see
+\code{SpaDES.project::outUpload()}), or \code{NULL} for no upload. A failed upload fails the job.}
 
 \item{ledger}{A \code{reproducible::CacheGeoLedger()} that records each upload, with the ELF itself
 (\code{studyAreaELF}, no buffer) as its polygon, so the run can be found by study area. \code{NULL}, the
