@@ -24,6 +24,7 @@ export(ELFsExcluded)
 export(ELFsInStudyArea)
 export(ELFsNotFitted)
 export(ELFsSkipped)
+export(ELFshareWeights)
 export(ELFsizePlan)
 export(ELFtemplateRaster)
 export(activationDudYearShare)
@@ -567,6 +568,7 @@ importFrom(terra,
   focal,
   freq,
   geom,
+  global,
   ifel,
   intersect,
   mask,
