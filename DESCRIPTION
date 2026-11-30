@@ -30,6 +30,7 @@ Imports:
     LandR (>= 1.2.0.9060),
     magrittr,
     methods,
+    mgcv,
     parallel,
     parallelly,
     pemisc (>= 0.0.4.9011),
