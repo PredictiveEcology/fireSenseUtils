@@ -61,7 +61,8 @@ mosaicELFs <- function(files, ELFs, filename, res = 250, crs = "EPSG:3978", meth
 #' ELF's share of a quantity (an area, a count, a total) counts each cell once across all ELFs. A cell that only this ELF
 #' covers has share 1, also at the very edge of its footprint; a cell that no ELF covers also gets 1.
 #'
-#' @param ELFs A list with `rasWhole`, the ELF maps, as for [mosaicELFs()].
+#' @param ELFs A list with `rasWhole`, the ELF maps (a multi-layer raster, or a list of single-layer rasters), as for
+#'   [mosaicELFs()].
 #' @param id The ELF (a layer name of `ELFs$rasWhole`).
 #' @param template A `SpatRaster`: the grid (and CRS) the shares are given on, e.g. the ELF's own raster to match.
 #' @param res Cell size (m) the weights are made at, before they are projected to `template` (bilinear). 250 as in
@@ -73,8 +74,11 @@ mosaicELFs <- function(files, ELFs, filename, res = 250, crs = "EPSG:3978", meth
 ELFshareWeights <- function(ELFs, id, template, res = 250) {
   if (!id %in% names(ELFs$rasWhole)) stop("ELFshareWeights(): no ELF map for ", id)
   ## the ELFs whose map reaches the footprint of `id`
-  reach <- terra::global(terra::crop(ELFs$rasWhole, .ELFfootprint(id, ELFs)), "max", na.rm = TRUE)[[1]]
-  ids <- union(id, names(ELFs$rasWhole)[reach > 0])
+  where <- .ELFfootprint(id, ELFs)
+  reach <- vapply(names(ELFs$rasWhole), function(n) {
+    terra::global(terra::crop(ELFs$rasWhole[[n]], where), "max", na.rm = TRUE)[[1]] > 0
+  }, logical(1))
+  ids <- union(id, names(ELFs$rasWhole)[reach])
   foot <- lapply(stats::setNames(ids, ids), .ELFfootprint, ELFs = ELFs)
   grid <- .nationalGrid(foot, terra::crs(template), res)
   weight <- lapply(foot, function(f) {

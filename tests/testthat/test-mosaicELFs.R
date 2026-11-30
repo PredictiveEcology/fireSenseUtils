@@ -90,11 +90,11 @@ test_that("mosaicELFs() blends every product with the same weights", {
 
 ## ELFshareWeights(): each ELF's share of the cells it overlaps with its neighbours, the weights of mosaicELFs().
 
-## the toy ELFs with `rasWhole` as one multi-layer raster, as makeELFs() gives it
+## the toy ELFs with `rasWhole` as one multi-layer raster, as makeELFs() gives it (overlapELFs() has a list of layers)
 stackedELFs <- function() list(rasWhole = terra::rast(overlapELFs()$rasWhole))
 
 test_that("ELFshareWeights() shares add to 1, are 1 where one ELF reaches and ramp across the overlap", {
-  ELFs <- stackedELFs()
+  ELFs <- overlapELFs()
   tmpl <- terra::rast(terra::ext(0, 60000, 0, 20000), resolution = 250, crs = "EPSG:3978")
   sA <- ELFshareWeights(ELFs, "A", tmpl); sB <- ELFshareWeights(ELFs, "B", tmpl)
   expect_identical(names(sA), "A")
@@ -109,7 +109,7 @@ test_that("ELFshareWeights() shares add to 1, are 1 where one ELF reaches and ra
 })
 
 test_that("ELFshareWeights() are the weights mosaicELFs() uses: the blend is the share-weighted sum of the ELFs' values", {
-  ELFs <- stackedELFs()
+  ELFs <- overlapELFs()
   files <- list(sim = c(A = elfRaster(1:8, 10, "EPSG:3978"), B = elfRaster(5:12, 20, "EPSG:3978")))
   r <- terra::rast(mosaicELFs(files, ELFs, filename = c(sim = tempfile(fileext = ".tif")), res = 250)[["sim"]])
   tmpl <- terra::rast(r)
@@ -119,15 +119,15 @@ test_that("ELFshareWeights() are the weights mosaicELFs() uses: the blend is the
 })
 
 test_that("ELFshareWeights() gives the share on a template in another projection, and one ELF alone has share 1", {
-  ELFs <- stackedELFs()
+  ELFs <- overlapELFs()
   utm <- terra::rast(terra::ext(terra::project(terra::as.polygons(terra::ext(0, 60000, 0, 20000), crs = "EPSG:3978"),
                                                "EPSG:32615")), resolution = 500, crs = "EPSG:32615")
-  s <- ELFshareWeights(ELFs, "A", utm)
+  s <- ELFshareWeights(stackedELFs(), "A", utm)
   v <- terra::values(s, mat = FALSE)
   expect_true(all(v >= 0 & v <= 1))
   expect_gt(max(v), 0.99); expect_lt(min(v), 0.01)
   ## an ELF with no neighbour
-  alone <- list(rasWhole = stackedELFs()$rasWhole[["A"]])
+  alone <- list(rasWhole = overlapELFs()$rasWhole["A"])
   expect_true(all(terra::values(ELFshareWeights(alone, "A", utm), mat = FALSE) == 1))
   expect_error(ELFshareWeights(ELFs, "Z", utm), "no ELF map for Z")
 })

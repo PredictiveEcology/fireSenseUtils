@@ -7,7 +7,8 @@
 ELFshareWeights(ELFs, id, template, res = 250)
 }
 \arguments{
-\item{ELFs}{A list with \code{rasWhole}, the ELF maps, as for \code{\link[=mosaicELFs]{mosaicELFs()}}.}
+\item{ELFs}{A list with \code{rasWhole}, the ELF maps (a multi-layer raster, or a list of single-layer rasters), as for
+\code{\link[=mosaicELFs]{mosaicELFs()}}.}
 
 \item{id}{The ELF (a layer name of \code{ELFs$rasWhole}).}
 
