@@ -24,6 +24,7 @@ export(ELFsExcluded)
 export(ELFsInStudyArea)
 export(ELFsNotFitted)
 export(ELFsSkipped)
+export(ELFshareWeights)
 export(ELFsizePlan)
 export(ELFtemplateRaster)
 export(activationDudYearShare)
@@ -138,6 +139,7 @@ export(fireSpreadSDTxt)
 export(fireStarts)
 export(fitConvergence)
 export(fitDataNeeded)
+export(fitSpatialField)
 export(fixedLogisticPars)
 export(foldMeanPrediction)
 export(foldModels)
@@ -285,6 +287,7 @@ export(setXgbThreads)
 export(simulateFireSizes)
 export(sizeRuleLandCover)
 export(softplus)
+export(spatialFieldFactor)
 export(splitSpreadClimate)
 export(spreadActivationInterceptBounds)
 export(spreadAddInteractions)
@@ -565,6 +568,7 @@ importFrom(terra,
   focal,
   freq,
   geom,
+  global,
   ifel,
   intersect,
   mask,
