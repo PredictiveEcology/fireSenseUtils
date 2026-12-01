@@ -153,13 +153,38 @@ test_that("prepare_LightningData reads each lightning product and aggregates it"
   withr::local_options(reproducible.useCache = FALSE)
   rtm <- ignRas(0)
   local_mocked_bindings(getRemoteMetadata = function(...) list(remoteHash = "h"),
-                        googledriveIDtoHumanURL = function(x) x, .package = "reproducible")
+                        .package = "reproducible")
   local_mocked_bindings(prepInputs = function(url, fun, destinationPath, useCache) ignRas(1:16))
 
   out <- prepare_LightningData(rtm, igAggFactor = 2, dPath = withr::local_tempdir())
 
   expect_named(out, c("lightningDays", "lightningDensity", "positiveCG", "positiveCGdensity"))
   expect_equal(dim(out$lightningDays), c(2, 2, 1))
+})
+
+test_that("prepare_LightningData reads the public Arbutus copies, not Google Drive", {
+  withr::local_options(reproducible.useCache = FALSE)
+  metaCalls <- list()
+  pulled <- character()
+  local_mocked_bindings(getRemoteMetadata = function(targetFile, isGDurl, url) {
+    metaCalls[[length(metaCalls) + 1]] <<- list(url = url, isGDurl = !missing(isGDurl))
+    list(remoteHash = "h")
+  }, .package = "reproducible")
+  local_mocked_bindings(prepInputs = function(url, fun, destinationPath, useCache) {
+    pulled <<- c(pulled, url)
+    ignRas(1:16)
+  })
+
+  prepare_LightningData(ignRas(0), igAggFactor = 2, dPath = withr::local_tempdir())
+
+  base <- "https://object-arbutus.alliancecan.ca/529feda02d404836b0e91b1d360b4df0:predictiveecology/lightning/"
+  expected <- paste0(base, c("CGltngdays_1999-2024.txt", "CGflashden_1999-2024.txt",
+                             "positive_CGflashden_1999-2024.txt", "CGmaxflashden_1999-2024.txt"))
+  expect_identical(unname(pulled), expected)
+  expect_identical(vapply(metaCalls, `[[`, "", "url"), expected)
+  ## isGDurl is left for reproducible to work out (an https URL is not Drive)
+  expect_false(any(vapply(metaCalls, `[[`, NA, "isGDurl")))
+  expect_false(any(grepl("google", c(pulled, expected), ignore.case = TRUE)))
 })
 
 test_that("readLightningData rasterizes the Lat/Long/density triples at 10 km", {
