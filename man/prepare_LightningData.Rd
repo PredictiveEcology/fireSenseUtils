@@ -2,7 +2,7 @@
 % Please edit documentation in R/prepareIgnitionData.R
 \name{prepare_LightningData}
 \alias{prepare_LightningData}
-\title{Prepare and cache lightning rasters from Google Drive sources}
+\title{Prepare and cache lightning rasters from their public copy}
 \usage{
 prepare_LightningData(rtm, igAggFactor, dPath)
 }
@@ -22,7 +22,7 @@ downloaded lightning rasters are stored / cached on disk.}
 \value{
 A named list of aggregated lightning rasters (class \code{list} of
 \code{terra::SpatRaster}), with names matching:
-\code{c("lightningDays", "lightningDensity", "positiveCG", "positiveCGdensity")}.
+\code{c("lightningDays", "lightningDensity", "positiveCG", "lightningMaxDensity")}.
 }
 \description{
 Downloads, reads, aggregates, and caches multiple lightning-related rasters
@@ -30,25 +30,26 @@ Downloads, reads, aggregates, and caches multiple lightning-related rasters
 \code{reproducible::prepInputs()}, \code{terra::aggregate()}, and \code{reproducible::Cache()}.
 The function builds a cache key that combines local processing context
 (\code{rasterToMatch}, \code{igAggFactor}, and the lightning reader) with the remote
-hashes of the Google Drive files, so cached results are invalidated whenever
+hashes (ETags) of the hosted files, so cached results are invalidated whenever
 either local parameters or upstream files change.
 }
 \details{
 Lightning data is given by the authors of https://www.tandfonline.com/doi/full/10.1080/07055900.2020.1845117
-It is currently not hosted by the authors. We therefore host it on Google Drive.
+With the data author's permission, we host it publicly on Arbutus object storage, so no
+Google sign-in is needed.
 
-The function maintains an internal mapping of Google Drive file IDs for
+The function maintains an internal mapping of the public URLs of
 four lightning products:
 \itemize{
 \item \code{lightningDays}
 \item \code{lightningDensity}
 \item \code{positiveCG}
-\item \code{positiveCGdensity}
+\item \code{lightningMaxDensity}
 }
 
 For each product, it:
 \enumerate{
-\item Resolves the Drive ID to a human URL, obtains remote metadata (hash),
+\item Obtains the file's remote metadata (hash) with an HTTP HEAD request,
 \item Calls \code{reproducible::prepInputs()} with a reading function that should
 return a raster aligned to \code{sim$rasterToMatch},
 \item Aggregates the raster with \code{terra::aggregate(fact = P(sim)$igAggFactor)},
@@ -71,7 +72,7 @@ instead of calling \code{rld(...)} immediately.
 
 The cache key includes:
 \itemize{
-\item The remote hash of each Google Drive resource (so cloud-side updates bust
+\item The remote hash of each hosted file (so changes to the hosted file bust
 the cache),
 \item The local context digest of \code{rasterToMatch}, \code{igAggFactor}, and the reader,
 via \code{.robustDigest}.

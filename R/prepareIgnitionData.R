@@ -1,8 +1,9 @@
 
-#' Prepare and cache lightning rasters from Google Drive sources
+#' Prepare and cache lightning rasters from their public copy
 #'
 #' Lightning data is given by the authors of https://www.tandfonline.com/doi/full/10.1080/07055900.2020.1845117
-#' It is currently not hosted by the authors. We therefore host it on Google Drive. 
+#' With the data author's permission, we host it publicly on Arbutus object storage, so no
+#' Google sign-in is needed.
 #' 
 #' @description
 #' Downloads, reads, aggregates, and caches multiple lightning-related rasters
@@ -10,7 +11,7 @@
 #' `reproducible::prepInputs()`, `terra::aggregate()`, and `reproducible::Cache()`.
 #' The function builds a cache key that combines local processing context
 #' (`rasterToMatch`, `igAggFactor`, and the lightning reader) with the remote
-#' hashes of the Google Drive files, so cached results are invalidated whenever
+#' hashes (ETags) of the hosted files, so cached results are invalidated whenever
 #' either local parameters or upstream files change.
 #'
 #' @param rtm `terra::SpatRaster` or raster-like object used as the target
@@ -24,17 +25,17 @@
 #'   downloaded lightning rasters are stored / cached on disk.
 #'
 #' @details
-#' The function maintains an internal mapping of Google Drive file IDs for
+#' The function maintains an internal mapping of the public URLs of
 #' four lightning products:
 #'
 #' - `lightningDays`
 #' - `lightningDensity`
 #' - `positiveCG`
-#' - `positiveCGdensity`
+#' - `lightningMaxDensity`
 #'
 #' For each product, it:
 #'
-#' 1. Resolves the Drive ID to a human URL, obtains remote metadata (hash),
+#' 1. Obtains the file's remote metadata (hash) with an HTTP HEAD request,
 #' 2. Calls `reproducible::prepInputs()` with a reading function that should
 #'    return a raster aligned to `sim$rasterToMatch`,
 #' 3. Aggregates the raster with `terra::aggregate(fact = P(sim)$igAggFactor)`,
@@ -47,11 +48,11 @@
 #' @return
 #' A named list of aggregated lightning rasters (class `list` of
 #' `terra::SpatRaster`), with names matching:
-#' `c("lightningDays", "lightningDensity", "positiveCG", "positiveCGdensity")`.
+#' `c("lightningDays", "lightningDensity", "positiveCG", "lightningMaxDensity")`.
 #'
 #' @section Caching and reproducibility:
 #' The cache key includes:
-#' - The remote hash of each Google Drive resource (so cloud-side updates bust
+#' - The remote hash of each hosted file (so changes to the hosted file bust
 #'   the cache),
 #' - The local context digest of `rasterToMatch`, `igAggFactor`, and the reader,
 #'   via `.robustDigest`.
@@ -89,18 +90,18 @@
 #' @importFrom terra aggregate
 #' @export
 prepare_LightningData <- function(rtm, igAggFactor, dPath) {
-  lightningUrls <- list(lightningDays = "1jeKJquhVJsesoNk2EPP1QZkttX3Zwp5c",
-                        lightningDensity = "12fnhfKtER-JXkl06M4_yZ3GvpZWtQlIr" ,
-                        positiveCG = "1bn6cQ23tvPicFLHn1tz4Z3AqDzJI4r60",
-                        positiveCGdensity = "1GNixhXj1Ex1jT0tWXfhmxef-dX3ze1a4")
+  base <- paste0("https://object-arbutus.alliancecan.ca/",
+                 "529feda02d404836b0e91b1d360b4df0:predictiveecology/lightning/")
+  lightningUrls <- list(lightningDays = paste0(base, "CGltngdays_1999-2024.txt"),
+                        lightningDensity = paste0(base, "CGflashden_1999-2024.txt"),
+                        positiveCG = paste0(base, "positive_CGflashden_1999-2024.txt"),
+                        lightningMaxDensity = paste0(base, "CGmaxflashden_1999-2024.txt"))
   digCE <- .robustDigest(list(rtm = rtm, 
                               igAggFactor = igAggFactor,
                               rld = fireSenseUtils::readLightningData))
   .getRemoteMetadata <- utils::getFromNamespace("getRemoteMetadata", "reproducible")
-  .googledriveIDtoHumanURL <- utils::getFromNamespace("googledriveIDtoHumanURL", "reproducible")
   digURLs <- Map(url = lightningUrls, function(url)
-    .getRemoteMetadata(url = .googledriveIDtoHumanURL(url),
-                       isGDurl = TRUE)$remoteHash)
+    .getRemoteMetadata(url = url)$remoteHash)
   Map(url = lightningUrls, nam = names(lightningUrls), digURL = digURLs,
                            function(url, nam, digURL) {
                              {
