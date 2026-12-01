@@ -42,7 +42,7 @@ utils::globalVariables(c(
 #'     lightningDays = paste0(base, "CGltngdays_1999-2024.txt"),
 #'     lightningDensity = paste0(base, "CGflashden_1999-2024.txt"),
 #'     positiveCG = paste0(base, "positive_CGflashden_1999-2024.txt"),
-#'     positiveCGdensity = paste0(base, "CGmaxflashden_1999-2024.txt")
+#'     lightningMaxDensity = paste0(base, "CGmaxflashden_1999-2024.txt")
 #'   )
 #'   lightning <- Map(
 #'     url = data,

@@ -22,7 +22,7 @@ downloaded lightning rasters are stored / cached on disk.}
 \value{
 A named list of aggregated lightning rasters (class \code{list} of
 \code{terra::SpatRaster}), with names matching:
-\code{c("lightningDays", "lightningDensity", "positiveCG", "positiveCGdensity")}.
+\code{c("lightningDays", "lightningDensity", "positiveCG", "lightningMaxDensity")}.
 }
 \description{
 Downloads, reads, aggregates, and caches multiple lightning-related rasters
@@ -44,7 +44,7 @@ four lightning products:
 \item \code{lightningDays}
 \item \code{lightningDensity}
 \item \code{positiveCG}
-\item \code{positiveCGdensity}
+\item \code{lightningMaxDensity}
 }
 
 For each product, it:

@@ -31,7 +31,7 @@
 #' - `lightningDays`
 #' - `lightningDensity`
 #' - `positiveCG`
-#' - `positiveCGdensity`
+#' - `lightningMaxDensity`
 #'
 #' For each product, it:
 #'
@@ -48,7 +48,7 @@
 #' @return
 #' A named list of aggregated lightning rasters (class `list` of
 #' `terra::SpatRaster`), with names matching:
-#' `c("lightningDays", "lightningDensity", "positiveCG", "positiveCGdensity")`.
+#' `c("lightningDays", "lightningDensity", "positiveCG", "lightningMaxDensity")`.
 #'
 #' @section Caching and reproducibility:
 #' The cache key includes:
@@ -95,7 +95,7 @@ prepare_LightningData <- function(rtm, igAggFactor, dPath) {
   lightningUrls <- list(lightningDays = paste0(base, "CGltngdays_1999-2024.txt"),
                         lightningDensity = paste0(base, "CGflashden_1999-2024.txt"),
                         positiveCG = paste0(base, "positive_CGflashden_1999-2024.txt"),
-                        positiveCGdensity = paste0(base, "CGmaxflashden_1999-2024.txt"))
+                        lightningMaxDensity = paste0(base, "CGmaxflashden_1999-2024.txt"))
   digCE <- .robustDigest(list(rtm = rtm, 
                               igAggFactor = igAggFactor,
                               rld = fireSenseUtils::readLightningData))

@@ -158,7 +158,7 @@ test_that("prepare_LightningData reads each lightning product and aggregates it"
 
   out <- prepare_LightningData(rtm, igAggFactor = 2, dPath = withr::local_tempdir())
 
-  expect_named(out, c("lightningDays", "lightningDensity", "positiveCG", "positiveCGdensity"))
+  expect_named(out, c("lightningDays", "lightningDensity", "positiveCG", "lightningMaxDensity"))
   expect_equal(dim(out$lightningDays), c(2, 2, 1))
 })
 
