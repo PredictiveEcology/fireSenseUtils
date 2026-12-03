@@ -71,7 +71,7 @@ for (model in c("spread", "ignition")) {
 
     test_that(paste(model, ": doFit FALSE with the named file empty reads the production folder"), {
       d <- withr::local_tempdir(); rec <- new.env(); mockLatest(model, rec)
-      saveRDS(ledger(character(0), numeric(0)), file.path(d, "empty.rds"))
+      saveRDS(ledger("4.1", 1)[integer(0), , drop = FALSE], file.path(d, "empty.rds"))
       expect_message(out <- read("empty.rds", d, FALSE), "empty.rds")
       expect_identical(rec$folder, "prodFolder")
       expect_equal(out$objFunVal, 10)
@@ -84,8 +84,28 @@ for (model in c("spread", "ignition")) {
       expect_true(NROW(out) == 0L || !"4.1" %in% out$polygonID)
       expect_null(rec$folder)
     })
+
+    test_that(paste(model, ": domain NULL reads all the rows of the named file, or of the production fallback"), {
+      d <- withr::local_tempdir(); rec <- new.env(); mockLatest(model, rec)
+      saveLedger(d, "mine.rds", c("4.1", "4.3"), c(1, 3))
+      expect_equal(read("mine.rds", d, NA, domain = NULL)$objFunVal, c(1, 3))
+      expect_equal(read("mine.rds", d, FALSE, domain = NULL)$objFunVal, c(1, 3))
+      expect_null(rec$folder)
+      expect_null(read("absent.rds", d, NA, domain = NULL))
+      expect_message(out <- read("absent.rds", d, FALSE, domain = NULL), "prodA.rds")
+      expect_equal(out$objFunVal, c(10, 30))                           # every polygon, not one study area
+      expect_identical(rec$folder, "prodFolder")
+    })
   })
 }
+
+test_that("polygonIDs go to the latest-fits listing", {
+  d <- withr::local_tempdir(); asked <- NULL
+  local_mocked_bindings(latestSpreadFits = function(cloudFolderID, destinationPath, polygonIDs = NULL, escapeDefinition = NULL) {
+    asked <<- polygonIDs; ledger("4.1", 1) }, .package = "fireSenseUtils")
+  readFitLedger("spread", "latest", "f", NULL, d, polygonIDs = c("4.1", "4.3"))
+  expect_identical(asked, c("4.1", "4.3"))
+})
 
 test_that("the fallback folder is the production folder, not the one an option sets", {
   rec <- new.env(); mockLatest("spread", rec)

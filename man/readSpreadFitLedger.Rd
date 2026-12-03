@@ -9,7 +9,8 @@ readSpreadFitLedger(
   cloudFolderID,
   domain,
   destinationPath,
-  escapeDefinition = NULL
+  escapeDefinition = NULL,
+  doFit = NA
 )
 }
 \arguments{
@@ -23,6 +24,8 @@ readSpreadFitLedger(
 
 \item{escapeDefinition}{With \code{"latest"}, the run's \code{\link[=escapeDefinition]{escapeDefinition()}}: rows fitted under another are skipped
 (see \code{latestSpreadFits()}). \code{NULL} (default): not checked.}
+
+\item{doFit}{The module's \code{doFit} (\code{TRUE}, \code{NA} or \code{FALSE}), see \code{\link[=readFitLedger]{readFitLedger()}}. Default \code{NA}: the named file only.}
 }
 \value{
 What \code{CacheGeo()} returns: the ledger rows within \code{domain}, or \code{NULL}.
@@ -30,11 +33,6 @@ What \code{CacheGeo()} returns: the ledger rows within \code{domain}, or \code{N
 \description{
 The rows are chosen spatially, by \code{reproducible::CacheGeo()}: those whose polygons intersect \code{domain}
 (the study area), never by ELF name. Used by \code{fireSense_dataPrepFit} and, in a run without it,
-\code{fireSense_dataPrepPredict}.
-}
-\details{
-With \code{spreadFitFilename = "latest"}, the rows come from \code{latestSpreadFits()}: for
-each polygon, the most recent ledger file that has it. \code{CacheGeo()} then picks this study area's
-rows, as it does from a named file. The combined rows go to a local file named by their content
-(\code{prepInputs()} would otherwise find its checksum changed and try to download it).
+\code{fireSense_dataPrepPredict}. This is \code{\link[=readFitLedger]{readFitLedger()}} for the spread model; see there for \code{"latest"}
+and for what a run that only reads a fit (\code{doFit = FALSE}) does when its own ledger file is not there.
 }
