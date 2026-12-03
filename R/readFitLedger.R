@@ -31,7 +31,9 @@
 #'   (they stop reading files once each has a newer row). `NULL` (default): all.
 #' @param productionFolder The folder the fallback reads: by default the model's production folder,
 #'   [spreadFitLedgerFolder()] or [ignitionFitLedgerFolder()] with `testing = FALSE`, not a folder set by option.
-#' @return What `CacheGeo()` returns: the ledger rows within `domain`, or `NULL`.
+#' @return What `CacheGeo()` returns: the ledger rows within `domain`, or `NULL`. Rows from "latest" (also the
+#'   fallback) keep the attribute `"spreadFitFiles"` / `"ignitionFitFiles"` of [latestSpreadFits()] /
+#'   [latestIgnitionFits()]: the file each polygon came from.
 #' @export
 readFitLedger <- function(model = c("spread", "ignition"), filename, cloudFolderID, domain, destinationPath,
                           doFit = NA, escapeDefinition = NULL, polygonIDs = NULL,
@@ -83,6 +85,8 @@ readFitLedger <- function(model = c("spread", "ignition"), filename, cloudFolder
                                 destinationPath = destinationPath, bufferOK = TRUE)
   if (fallback && NROW(out))
     .messageFallback(out, files)
+  if (!is.null(files) && !is.null(out))
+    attr(out, filesAttr) <- files                    # as latest*Fits() gives it: the file each polygon came from
   out
 }
 

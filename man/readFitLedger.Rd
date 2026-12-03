@@ -41,7 +41,9 @@ readFitLedger(
 \code{\link[=spreadFitLedgerFolder]{spreadFitLedgerFolder()}} or \code{\link[=ignitionFitLedgerFolder]{ignitionFitLedgerFolder()}} with \code{testing = FALSE}, not a folder set by option.}
 }
 \value{
-What \code{CacheGeo()} returns: the ledger rows within \code{domain}, or \code{NULL}.
+What \code{CacheGeo()} returns: the ledger rows within \code{domain}, or \code{NULL}. Rows from "latest" (also the
+fallback) keep the attribute \code{"spreadFitFiles"} / \code{"ignitionFitFiles"} of \code{\link[=latestSpreadFits]{latestSpreadFits()}} /
+\code{\link[=latestIgnitionFits]{latestIgnitionFits()}}: the file each polygon came from.
 }
 \description{
 What a module reads as its existing fit, for the spread model or the ignition (and escape) model. The rows

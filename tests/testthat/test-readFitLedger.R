@@ -99,6 +99,18 @@ for (model in c("spread", "ignition")) {
   })
 }
 
+test_that("rows of the latest path keep the file each polygon came from, also from the fallback", {
+  d <- withr::local_tempdir()
+  for (model in c("spread", "ignition")) {
+    mockLatest(model, new.env())
+    a <- if (model == "spread") "spreadFitFiles" else "ignitionFitFiles"
+    out <- suppressMessages(readFitLedger(model, "latest", "f", domain41(), d))
+    expect_identical(attr(out, a)[["4.1"]], "prodA.rds")
+    out <- suppressMessages(readFitLedger(model, "absent.rds", NULL, domain41(), d, doFit = FALSE, productionFolder = "p"))
+    expect_identical(attr(out, a)[["4.1"]], "prodA.rds")
+  }
+})
+
 test_that("polygonIDs go to the latest-fits listing", {
   d <- withr::local_tempdir(); asked <- NULL
   local_mocked_bindings(latestSpreadFits = function(cloudFolderID, destinationPath, polygonIDs = NULL, escapeDefinition = NULL) {
