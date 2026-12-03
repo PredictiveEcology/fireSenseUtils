@@ -17,6 +17,13 @@
 ## The link of a Google Drive file, as recorded in reproducible's download ledger and used to download it.
 .driveFileUrl <- function(id) paste0("https://drive.google.com/file/d/", id)
 
+## All the rows of a ledger file, as the fits write it (CacheGeoLedger): from Drive if it changed, else (or offline)
+## the local copy; a missing or empty file reads as no rows.
+.readLedgerFile <- function(file, cloudFolderID, destinationPath)
+  reproducible::CacheGeoRead(
+    reproducible::CacheGeoLedger(file, remote = cloudFolderID, destinationPath = destinationPath, key = "polygonID"),
+    area = NULL)
+
 .latestLedgerFits <- function(cloudFolderID, destinationPath, polygonIDs, filePrefix, fileTag, caller, attrName,
                               rowProblem = NULL) {
   if (is.null(cloudFolderID))
@@ -63,8 +70,7 @@
         all(vapply(best[as.character(polygonIDs)], `[[`, numeric(1), "key") > ceiling[k]))
       break
     fname <- files$name[k]
-    ledger <- reproducible::CacheGeoLedger(fname, remote = cloudFolderID, destinationPath = destinationPath)
-    ledger <- as.data.frame(reproducible::CacheGeoRead(ledger, area = NULL))
+    ledger <- as.data.frame(.readLedgerFile(fname, cloudFolderID, destinationPath))
     stamp <- if ("writtenAt" %in% names(ledger)) as.numeric(ledger$writtenAt) else rep(NA_real_, NROW(ledger))
     key <- .ledgerRowDate(stamp, fname, fileTag)
     key[is.na(key)] <- -Inf

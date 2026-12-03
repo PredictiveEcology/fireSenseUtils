@@ -13,8 +13,8 @@ readFitLedger(
   doFit = NA,
   escapeDefinition = NULL,
   polygonIDs = NULL,
-  productionFolder = switch(model, spread = spreadFitLedgerFolder(testing = FALSE),
-    ignition = ignitionFitLedgerFolder(testing = FALSE))
+  productionFolder = switch(model, spread = spreadFitLedgerProductionFolder, ignition =
+    ignitionFitLedgerProductionFolder)
 )
 }
 \arguments{
@@ -38,7 +38,8 @@ readFitLedger(
 (they stop reading files once each has a newer row). \code{NULL} (default): all.}
 
 \item{productionFolder}{The folder the fallback reads: by default the model's production folder,
-\code{\link[=spreadFitLedgerFolder]{spreadFitLedgerFolder()}} or \code{\link[=ignitionFitLedgerFolder]{ignitionFitLedgerFolder()}} with \code{testing = FALSE}, not a folder set by option.}
+\code{spreadFitLedgerProductionFolder} or \code{ignitionFitLedgerProductionFolder} (\link{fitLedgerFolders}); no option changes it (an experiment sets
+the options to its testing folders).}
 }
 \value{
 What \code{CacheGeo()} returns: the ledger rows within \code{domain}, or \code{NULL}. Rows from "latest" (also the

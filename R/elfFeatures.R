@@ -205,7 +205,7 @@ elfFeatures <- function(ELFs, plan, fireYears, pixelAreaHa, destinationPath,
     feature(dates$ELF, "Fit", "ignitionFitDate", "Ignition and escape fit date", "date", "date",
             days(dates$ignitionFitDate))))
 
-  latestRows <- latestSpreadFits(spreadFolder, destinationPath)
+  latestRows <- readFitLedger("spread", "latest", spreadFolder, domain = NULL, destinationPath = destinationPath)
   coefs <- elfSpreadCoefs(latestRows)
   ## a land-cover class has its own row; the term of several classes it came from has none
   coefs <- coefs[!is.na(coefs$coefficient) & !grepl("^nfLCC_[0-9]+_[0-9]", coefs$coefficient), ]

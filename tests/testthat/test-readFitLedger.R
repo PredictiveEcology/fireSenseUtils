@@ -119,14 +119,105 @@ test_that("polygonIDs go to the latest-fits listing", {
   expect_identical(asked, c("4.1", "4.3"))
 })
 
-test_that("the fallback folder is the production folder, not the one an option sets", {
-  rec <- new.env(); mockLatest("spread", rec)
-  withr::local_options(fireSenseUtils.spreadFitLedgerFolder = "optionFolder")
+test_that("the fallback folder is the production folder, whatever the options say", {
   d <- withr::local_tempdir()
-  suppressMessages(readFitLedger("spread", "absent.rds", NULL, domain41(), d, doFit = FALSE))
-  expect_identical(rec$folder, "optionFolder")                         # the production option is the package default
-  rec$folder <- NULL
-  withr::local_options(fireSenseUtils.spreadFitLedgerFolderTesting = "testingFolder")
-  suppressMessages(readFitLedger("spread", "absent.rds", NULL, domain41(), d, doFit = FALSE))
-  expect_identical(rec$folder, "optionFolder")                         # never the testing folder
+  for (model in c("spread", "ignition")) {
+    rec <- new.env(); mockLatest(model, rec)
+    opt <- paste0("fireSenseUtils.", model, "FitLedgerFolder")
+    withr::local_options(structure(list("optionFolder", "testingFolder"), names = c(opt, paste0(opt, "Testing"))))
+    suppressMessages(readFitLedger(model, "absent.rds", NULL, domain41(), d, doFit = FALSE))
+    expect_identical(rec$folder, get(paste0(model, "FitLedgerProductionFolder")))
+  }
+})
+
+test_that("doFit FALSE reads the named file once", {
+  d <- withr::local_tempdir(); saveLedger(d, "mine.rds", "4.1", 1)
+  n <- 0
+  local_mocked_bindings(.readLedgerFile = function(...) { n <<- n + 1; reproducible::CacheGeoRead(
+    reproducible::CacheGeoLedger("mine.rds", destinationPath = d, key = "polygonID"), area = NULL) })
+  expect_equal(readFitLedger("spread", "mine.rds", NULL, NULL, d, doFit = FALSE)$objFunVal, 1)
+  expect_identical(n, 1)
+})
+
+test_that("moduleDoFit() gives the resolved doFit of a module's parameters", {
+  expect_false(moduleDoFit(NULL))
+  expect_true(moduleDoFit(list(doFit = TRUE)))
+  expect_true(is.na(moduleDoFit(list(doFit = NA))))
+  expect_false(moduleDoFit(list(doFit = FALSE)))
+  expect_true(is.na(moduleDoFit(list())))                              # no doFit in the list: not set
+  expect_true(moduleDoFit(list(doFit = NA, refitExisting = TRUE)))     # deprecated alias, no message
+  expect_false(moduleDoFit(list(doFit = NA, stopIfNoPreRunFit = TRUE)))
+  expect_no_message(moduleDoFit(list(doFit = NA, refitExisting = TRUE)))
+})
+
+## from test-readSpreadFitLedger.R (readSpreadFitLedger() is now readFitLedger("spread", ...))
+test_that("'latest' reads the combined ledger and keeps only this study area's rows", {
+  d <- withr::local_tempdir()
+  testthat::local_mocked_bindings(latestSpreadFits = function(cloudFolderID, destinationPath, polygonIDs = NULL, escapeDefinition = NULL)
+    ledger(c("4.1", "4.3"), c(1, 2)), .package = "fireSenseUtils")
+  domain <- domain43()                       # the second polygon, 4.3
+  out <- suppressMessages(readFitLedger("spread", "latest", "folder", domain, d))
+  expect_identical(as.character(out$polygonID), "4.3")
+  expect_equal(out$objFunVal, 2)
+})
+
+test_that("a changed ledger is read again, not returned from an earlier read", {
+  d <- withr::local_tempdir()
+  domain <- domain43()
+  value <- 2
+  testthat::local_mocked_bindings(latestSpreadFits = function(cloudFolderID, destinationPath, polygonIDs = NULL, escapeDefinition = NULL)
+    ledger(c("4.1", "4.3"), c(1, value)), .package = "fireSenseUtils")
+  first <- suppressMessages(readFitLedger("spread", "latest", "folder", domain, d))
+  value <- 5                                                 # a newer fit of 4.3 arrives
+  second <- suppressMessages(readFitLedger("spread", "latest", "folder", domain, d))
+  expect_equal(c(first$objFunVal, second$objFunVal), c(2, 5))
+})
+
+test_that("'latest' with no ledger file is no fit", {
+  d <- withr::local_tempdir()
+  testthat::local_mocked_bindings(latestSpreadFits = function(...) NULL, .package = "fireSenseUtils")
+  expect_null(readFitLedger("spread", "latest", "folder", domain43(), d))
+})
+
+test_that("a named file is read from the Drive folder, as before", {
+  rec <- new.env()
+  local_mocked_bindings(CacheGeo = function(...) { rec$args <- list(...); NULL }, .package = "reproducible")
+  readFitLedger("spread", "fireSenseParams_1985-2024_linearFuel.rds", "folderURL", "domain", "dp")
+  expect_identical(rec$args$targetFile, "fireSenseParams_1985-2024_linearFuel.rds")
+  expect_identical(rec$args$cloudFolderID, "folderURL")
+  expect_identical(rec$args$action, "nothing")
+})
+
+test_that("'latest' passes the run's escape definition to latestSpreadFits()", {
+  d <- withr::local_tempdir()
+  askedEscape <- "not called"
+  testthat::local_mocked_bindings(latestSpreadFits = function(cloudFolderID, destinationPath, polygonIDs = NULL,
+                                                              escapeDefinition = NULL) {
+    askedEscape <<- escapeDefinition
+    ledger("4.3", 2)
+  }, .package = "fireSenseUtils")
+  domain <- domain43()
+  suppressMessages(readFitLedger("spread", "latest", "folder", domain, d))
+  expect_null(askedEscape)
+  ## so latestSpreadFits() skips fits made under another
+  suppressMessages(readFitLedger("spread", "latest", "folder", domain, d, escapeDefinition = escapeDefinition(50)))
+  expect_identical(askedEscape, escapeDefinition(50))
+})
+
+test_that("'latest' replaces the shared ledger file by rename: a reader never sees it half-written", {
+  skip_on_os("windows")
+  d <- withr::local_tempdir()
+  testthat::local_mocked_bindings(latestSpreadFits = function(...) ledger(c("4.1", "4.3"), c(1, 2)),
+                                  .package = "fireSenseUtils")
+  domain <- domain43()
+  suppressMessages(readFitLedger("spread", "latest", "folder", domain, d))
+  f <- list.files(d, pattern = "^fireSenseParams_latest_.*\\.rds$", full.names = TRUE)
+  expect_length(f, 1)
+  writeBin(raw(10), f)                                      # another job's partial write of the same name
+  old <- file.path(d, "old.bin")
+  file.link(f, old)
+  out <- suppressMessages(readFitLedger("spread", "latest", "folder", domain, d))
+  expect_length(readBin(old, "raw", 100), 10)               # replaced by a new file, not written into the old one
+  expect_equal(out$objFunVal, 2)
+  expect_identical(list.files(d, all.files = TRUE, pattern = "^\\.fireSenseParams_latest_"), character(0))
 })

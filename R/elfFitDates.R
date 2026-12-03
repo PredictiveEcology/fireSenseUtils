@@ -17,8 +17,8 @@
 #' @seealso [plotELFs()] draws it with `metric = "spreadFitDate"`.
 elfFitDates <- function(spreadFolder = spreadFitLedgerFolder(), ignitionFolder = ignitionFitLedgerFolder(),
                         destinationPath, ELFs = NULL) {
-  spread <- .ledgerFitDates(latestSpreadFits(spreadFolder, destinationPath), "spreadFitFiles", spreadFitFileTag)
-  ignition <- .ledgerFitDates(latestIgnitionFits(ignitionFolder, destinationPath), "ignitionFitFiles", ignitionFitFileTag)
+  spread <- .ledgerFitDates(readFitLedger("spread", "latest", spreadFolder, NULL, destinationPath), "spreadFitFiles", spreadFitFileTag)
+  ignition <- .ledgerFitDates(readFitLedger("ignition", "latest", ignitionFolder, NULL, destinationPath), "ignitionFitFiles", ignitionFitFileTag)
   ids <- unique(c(as.character(ELFs), spread$ELF, ignition$ELF))
   i <- match(ids, spread$ELF)
   j <- match(ids, ignition$ELF)

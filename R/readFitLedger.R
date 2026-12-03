@@ -30,28 +30,26 @@
 #' @param polygonIDs With `"latest"`, the polygons wanted, passed to [latestSpreadFits()] / [latestIgnitionFits()]
 #'   (they stop reading files once each has a newer row). `NULL` (default): all.
 #' @param productionFolder The folder the fallback reads: by default the model's production folder,
-#'   [spreadFitLedgerFolder()] or [ignitionFitLedgerFolder()] with `testing = FALSE`, not a folder set by option.
+#'   `spreadFitLedgerProductionFolder` or `ignitionFitLedgerProductionFolder` ([fitLedgerFolders]); no option changes it (an experiment sets
+#'   the options to its testing folders).
 #' @return What `CacheGeo()` returns: the ledger rows within `domain`, or `NULL`. Rows from "latest" (also the
 #'   fallback) keep the attribute `"spreadFitFiles"` / `"ignitionFitFiles"` of [latestSpreadFits()] /
 #'   [latestIgnitionFits()]: the file each polygon came from.
 #' @export
 readFitLedger <- function(model = c("spread", "ignition"), filename, cloudFolderID, domain, destinationPath,
                           doFit = NA, escapeDefinition = NULL, polygonIDs = NULL,
-                          productionFolder = switch(model, spread = spreadFitLedgerFolder(testing = FALSE),
-                                                    ignition = ignitionFitLedgerFolder(testing = FALSE))) {
+                          productionFolder = switch(model, spread = spreadFitLedgerProductionFolder,
+                                                    ignition = ignitionFitLedgerProductionFolder)) {
   model <- match.arg(model)
   latestFits <- switch(model, spread = latestSpreadFits, ignition = latestIgnitionFits)
   filesAttr <- switch(model, spread = "spreadFitFiles", ignition = "ignitionFitFiles")
   prefix <- switch(model, spread = spreadFitFilePrefix, ignition = ignitionFitFilePrefix)
   purge <- 7                                         # download the named file again: it changes on Drive
   fallback <- FALSE
-  ## the whole named file, as the fit writes it (CacheGeoLedger): missing and empty both read as no rows
-  readNamed <- function()
-    reproducible::CacheGeoRead(
-      reproducible::CacheGeoLedger(filename, remote = cloudFolderID, destinationPath = destinationPath,
-                                   key = "polygonID"), area = NULL)
+  named <- NULL
   if (isFALSE(doFit) && !identical(filename, "latest")) {
-    fallback <- NROW(readNamed()) == 0L
+    named <- .readLedgerFile(filename, cloudFolderID, destinationPath)
+    fallback <- NROW(named) == 0L
     if (fallback) {
       message("readFitLedger(): no rows in '", filename, "'; this run does not fit, so it reads the latest ",
               model, " fits in ", productionFolder)
@@ -79,7 +77,8 @@ readFitLedger <- function(model = c("spread", "ignition"), filename, cloudFolder
     purge <- FALSE                                   # local, with nothing to download it from
   }
   if (is.null(domain))
-    return(if (NROW(rows <- readNamed()) == 0L) NULL else rows)
+    return(if (NROW(rows <- if (is.null(named)) .readLedgerFile(filename, cloudFolderID, destinationPath) else named) == 0L)
+      NULL else rows)
   out <- reproducible::CacheGeo(cloudFolderID = cloudFolderID, targetFile = filename, purge = purge,
                                 domain = domain, action = "nothing", useCache = FALSE,
                                 destinationPath = destinationPath, bufferOK = TRUE)
