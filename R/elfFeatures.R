@@ -96,7 +96,7 @@ elfFuelEffects <- function(rows) {
     effect <- spreadFuelEffect(rows[i, , drop = FALSE])
     all <- .fuelTermsBySpecies(data.frame(coefficient = names(effect), value = unname(effect)), rows$sppEquiv[[i]])
     if (length(effect) && all(is.na(effect))) all$note <- trimws(paste(all$note, "no fit-data summary"))
-    .coefsTable(ids[i], all$coefficient, all$value, all$note, NA_character_)
+    .coefsTable(rep(ids[i], NROW(all)), all$coefficient, all$value, all$note, rep(NA_character_, NROW(all)))
   })
   out <- do.call(rbind, out)
   rownames(out) <- NULL
@@ -129,7 +129,7 @@ elfFuelEffects <- function(rows) {
 ## a species of its own. `coefs` has `coefficient` and `value`; the result adds `note`.
 .fuelTermsBySpecies <- function(coefs, sppEquiv) {
   n <- NROW(coefs)
-  coefs$note <- ""
+  coefs$note <- rep("", n)                           # a fit with no fuel terms has no rows
   prefixed <- .fuelPrefixed
   fuel <- grepl(prefixed, coefs$coefficient)
   if (!any(fuel) || is.null(sppEquiv) || !fireSenseFuelClassCol %in% names(sppEquiv))
