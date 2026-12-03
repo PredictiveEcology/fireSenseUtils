@@ -148,6 +148,7 @@ test_that("moduleDoFit() gives the resolved doFit of a module's parameters", {
   expect_true(moduleDoFit(list(doFit = NA, refitExisting = TRUE)))     # deprecated alias, no message
   expect_false(moduleDoFit(list(doFit = NA, stopIfNoPreRunFit = TRUE)))
   expect_no_message(moduleDoFit(list(doFit = NA, refitExisting = TRUE)))
+  expect_message(moduleDoFit(list(doFit = NA, refitExisting = TRUE), "modX", message = TRUE), "modX: parameters .refitExisting.")
 })
 
 ## from test-readSpreadFitLedger.R (readSpreadFitLedger() is now readFitLedger("spread", ...))
