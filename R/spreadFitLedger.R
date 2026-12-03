@@ -27,8 +27,10 @@ spreadFitFilenameFor <- function(fireYears, suffix = "") {
   fireYears <- as.integer(fireYears[is.finite(fireYears)])
   if (!length(fireYears))
     stop("spreadFitFilenameFor(): `fireYears` has no years")
-  paste0("fireSenseParams_", min(fireYears), "-", max(fireYears), spreadFitFileTag, suffix, ".rds")
+  paste0(spreadFitFilePrefix, min(fireYears), "-", max(fireYears), spreadFitFileTag, suffix, ".rds")
 }
+
+spreadFitFilePrefix <- "fireSenseParams_"
 
 #' @export
 #' @rdname spreadFitLedger
@@ -93,7 +95,7 @@ spreadFitFuelScaleTxt <- "fuelScale"
 #' @rdname spreadFitLedger
 latestSpreadFits <- function(cloudFolderID = spreadFitLedgerFolder(), destinationPath, polygonIDs = NULL,
                              escapeDefinition = NULL) {
-  .latestLedgerFits(cloudFolderID, destinationPath, polygonIDs, filePrefix = "fireSenseParams_",
+  .latestLedgerFits(cloudFolderID, destinationPath, polygonIDs, filePrefix = spreadFitFilePrefix,
                     fileTag = spreadFitFileTag, caller = "latestSpreadFits", attrName = "spreadFitFiles",
                     rowProblem = function(row, file) .spreadRowProblem(row, file, escapeDefinition))
 }
