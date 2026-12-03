@@ -33,7 +33,9 @@
 #' @param folder The folder (url or id). An explicit value wins over the option.
 #' @param testing Logical. `TRUE`: the ledger folder's `"testing"` subfolder, for experiment fits.
 #'
-#' @return A character string, the folder's url or id.
+#' @return A character string, the folder's url or id. `spreadFitLedgerProductionFolder` and
+#'   `ignitionFitLedgerProductionFolder` are the production folders themselves (the defaults above), which no option
+#'   changes: what [readFitLedger()] falls back to.
 #' @name fitLedgerFolders
 #' @rdname fitLedgerFolders
 #' @export
@@ -42,10 +44,18 @@ spreadFitLedgerFolder <- function(
       getOption("fireSenseUtils.spreadFitLedgerFolderTesting",
                 "https://drive.google.com/drive/folders/1nqSVuGRYxIvcgZMn7TIbn5HfRiUHR2xq")
     else getOption("fireSenseUtils.spreadFitLedgerFolder",
-                   "https://drive.google.com/drive/folders/1X9-mRjyLMNpgkP_cfqhbr_AQEPOsVCHf"),
+                   spreadFitLedgerProductionFolder),
     testing = FALSE) {
   folder
 }
+
+#' @rdname fitLedgerFolders
+#' @export
+spreadFitLedgerProductionFolder <- "https://drive.google.com/drive/folders/1X9-mRjyLMNpgkP_cfqhbr_AQEPOsVCHf"
+
+#' @rdname fitLedgerFolders
+#' @export
+ignitionFitLedgerProductionFolder <- "https://drive.google.com/drive/folders/1Hhdtinm5pWt7P6A-p1MnzFHIJP_0ELq8"
 
 #' @rdname fitLedgerFolders
 #' @export
@@ -54,7 +64,7 @@ ignitionFitLedgerFolder <- function(
       getOption("fireSenseUtils.ignitionFitLedgerFolderTesting",
                 "https://drive.google.com/drive/folders/1nwJL5nz6E_7_9Ao7asNsNlmReCOIuOXl")
     else getOption("fireSenseUtils.ignitionFitLedgerFolder",
-                   "https://drive.google.com/drive/folders/1Hhdtinm5pWt7P6A-p1MnzFHIJP_0ELq8"),
+                   ignitionFitLedgerProductionFolder),
     testing = FALSE) {
   folder
 }

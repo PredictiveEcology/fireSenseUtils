@@ -191,3 +191,12 @@ test_that("pixelAreaHa() is the area of a cell in hectares, and noELFPlan() a pl
   expect_true(all(c("action", "ELF", "members") %in% names(p)))
   expect_identical(names(mergeELFs(toyELFs(), p)$rasWhole), names(toyELFs()$rasWhole))   # merges nothing
 })
+
+test_that("elfFuelEffects() gives no row for an ELF whose fit has no fuel terms", {
+  rows <- spreadRow("5.1")
+  rows$params[[1]] <- rows$params[[1]][, !grepl("_agb_|^youngAge$", names(rows$params[[1]])), with = FALSE]  # climate-only spread
+  expect_length(spreadFuelEffect(rows), 0L)
+  out <- elfFuelEffects(rows)
+  expect_identical(names(out), names(.coefsTable()))
+  expect_identical(NROW(out), 0L)
+})
