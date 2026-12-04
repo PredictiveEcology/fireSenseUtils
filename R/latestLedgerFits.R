@@ -24,16 +24,11 @@
     reproducible::CacheGeoLedger(file, remote = cloudFolderID, destinationPath = destinationPath, key = "polygonID"),
     area = NULL)
 
-.latestLedgerFits <- function(cloudFolderID, destinationPath, polygonIDs, filePrefix, fileTag, caller, attrName,
-                              rowProblem = NULL) {
-  if (is.null(cloudFolderID))
-    stop(caller, "(): `cloudFolderID` is NULL. The newest fits are found by listing a Google Drive folder; ",
-         "to read a local ledger, name its file (the module's ledger filename parameter).", call. = FALSE)
-  ## Which ledger files exist, newest first. Each listing is saved beside the local copies, so a run
-  ## with no internet (a compute node) picks the same files; CacheGeoRead() then reads each one,
-  ## from Drive if it changed, else (or offline) from the local copy.
+## The files of a ledger Drive folder (`name`, `modifiedTime`). Each listing is saved in `destinationPath`, so a run
+## with no internet (a compute node) gets the same files; a Drive error that is not a connection failure is raised.
+.ledgerListing <- function(cloudFolderID, destinationPath, caller) {
   listing <- file.path(destinationPath, paste0(".ledgerListing_", googledrive::as_id(cloudFolderID), ".rds"))
-  files <- tryCatch({
+  tryCatch({
     drive <- googledrive::drive_ls(cloudFolderID)
     drive <- data.frame(name = drive$name, modifiedTime = vapply(drive$drive_resource, `[[`, character(1), "modifiedTime"))
     dir.create(destinationPath, recursive = TRUE, showWarnings = FALSE)
@@ -44,6 +39,44 @@
     message(caller, "(): Google Drive cannot be reached; using the file list saved ", file.mtime(listing))
     readRDS(listing)
   })
+}
+
+#' The suffix of the newest ledger file in a Drive folder
+#'
+#' A run that names no ledger (an empty suffix) uses the newest production fit. This gives that fit's suffix, so
+#' the run's ledger file names and output folders say which fit it used. "Newest" is [ledgerFileOrder()]'s: the
+#' date in the suffix, then the modified time. Only files of `fireYears` count.
+#'
+#' @param model `"spread"` or `"ignition"`: which ledger folder and file names.
+#' @param fireYears The run's fire years, as in [spreadFitFilenameFor()].
+#' @param cloudFolderID The Drive folder; default: the model's production folder ([spreadFitLedgerProductionFolder],
+#'   [ignitionFitLedgerProductionFolder]), whatever the ledger-folder options say.
+#' @param destinationPath Where the folder listing is saved, for runs with no internet.
+#' @return The suffix (e.g. `"_crpsCauseAnnNat_20261118"`), as [spreadFitFilenameFor()] takes it. Stops if the folder
+#'   has no ledger file of `fireYears`.
+#' @export
+newestLedgerSuffix <- function(model = c("spread", "ignition"), fireYears, cloudFolderID = NULL, destinationPath) {
+  model <- match.arg(model)
+  if (is.null(cloudFolderID))
+    cloudFolderID <- switch(model, spread = spreadFitLedgerProductionFolder, ignition = ignitionFitLedgerProductionFolder)
+  stem <- sub("\\.rds$", "", switch(model, spread = spreadFitFilenameFor(fireYears), ignition = ignitionFitFilenameFor(fireYears)))
+  files <- .ledgerListing(cloudFolderID, destinationPath, "newestLedgerSuffix")
+  files <- files[startsWith(files$name, stem) & endsWith(files$name, ".rds"), , drop = FALSE]
+  if (!NROW(files))
+    stop("newestLedgerSuffix(): no ", stem, "*.rds file in ", cloudFolderID, call. = FALSE)
+  newest <- files$name[ledgerFileOrder(files$name, files$modifiedTime,
+                                       switch(model, spread = spreadFitFileTag, ignition = ignitionFitFileTag))[1]]
+  sub("\\.rds$", "", substring(newest, nchar(stem) + 1L))
+}
+
+.latestLedgerFits <- function(cloudFolderID, destinationPath, polygonIDs, filePrefix, fileTag, caller, attrName,
+                              rowProblem = NULL) {
+  if (is.null(cloudFolderID))
+    stop(caller, "(): `cloudFolderID` is NULL. The newest fits are found by listing a Google Drive folder; ",
+         "to read a local ledger, name its file (the module's ledger filename parameter).", call. = FALSE)
+  ## Which ledger files exist; CacheGeoRead() then reads each one, from Drive if it changed, else (or offline)
+  ## from the local copy.
+  files <- .ledgerListing(cloudFolderID, destinationPath, caller)
   ## Every ledger file of the prefix, whatever its model: each row says what model it is, and `rowProblem` keeps
   ## the ones this run can use (one file is read by naming it, not here). drive_ls() is not recursive: files in a
   ## subfolder (the "testing" folder) are never listed.
