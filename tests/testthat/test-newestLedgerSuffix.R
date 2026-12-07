@@ -33,11 +33,15 @@ test_that("the default folder is the production folder, whatever the options say
   seen <- NULL
   testthat::local_mocked_bindings(drive_ls = function(path, ...) {
     seen <<- path
-    data.frame(name = sp(1986:2024, "_a_20261118"), drive_resource = I(list(list(modifiedTime = "2026-11-24T10:00:00Z"))))
+    data.frame(name = c(sp(1986:2024, "_a_20261118"), ignitionFitFilenameFor(c(1986, 2024), "_b_20261118")),
+               drive_resource = I(rep(list(list(modifiedTime = "2026-11-24T10:00:00Z")), 2)))
   }, .package = "googledrive")
-  withr::local_options(fireSenseUtils.spreadFitLedgerFolder = "someTestingFolder")
+  withr::local_options(fireSenseUtils.spreadFitLedgerFolder = "someTestingFolder",
+                       fireSenseUtils.ignitionFitLedgerFolder = "someTestingFolder")
   expect_identical(newestLedgerSuffix("spread", c(1986, 2024), destinationPath = d), "_a_20261118")
   expect_identical(seen, spreadFitLedgerProductionFolder)
+  expect_identical(newestLedgerSuffix("ignition", c(1986, 2024), destinationPath = d), "_b_20261118")
+  expect_identical(seen, ignitionFitLedgerProductionFolder)
 })
 
 test_that("offline, the saved file list gives the same suffix", {
