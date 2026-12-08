@@ -184,7 +184,7 @@ test_that("ledgerFileOrder(): the last 8-digit date of the suffix, undated last,
 })
 
 ## Drive unreachable, as on a compute node with no internet: CacheGeoLs() (which falls back to the listing saved in
-## `destinationPath`, tested in reproducible) raises the connection error when it has no saved listing
+## `destinationPath` cache, tested in reproducible) raises the connection error when it has no saved listing
 test_that("a connection error of the folder listing is raised", {
   d <- withr::local_tempdir()
   testthat::local_mocked_bindings(

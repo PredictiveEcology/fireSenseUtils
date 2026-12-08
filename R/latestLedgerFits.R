@@ -25,7 +25,7 @@
     area = NULL)
 
 ## The files of a ledger Drive folder (`name`, `modifiedTime`), listed as a ledger is read: no Google login is needed
-## for a folder shared "Anyone with the link". Each listing is saved in `destinationPath`, so a run with no internet
+## for a folder shared "Anyone with the link". Each listing is kept in the cache of `destinationPath`, so a run with no internet
 ## (a compute node) gets the same files; a Drive error that is not a connection failure is raised.
 .ledgerListing <- function(cloudFolderID, destinationPath)
   reproducible::CacheGeoLs(cloudFolderID, destinationPath = destinationPath)
@@ -40,7 +40,7 @@
 #' @param fireYears The run's fire years, as in [spreadFitFilenameFor()].
 #' @param cloudFolderID The Drive folder; default: the model's production folder ([spreadFitLedgerProductionFolder],
 #'   [ignitionFitLedgerProductionFolder]), whatever the ledger-folder options say.
-#' @param destinationPath Where the folder listing is saved, for runs with no internet.
+#' @param destinationPath Whose cache keeps the folder listing, for runs with no internet.
 #' @return The suffix (e.g. `"_crpsCauseAnnNat_20261118"`), as [spreadFitFilenameFor()] takes it. Stops if the folder
 #'   has no ledger file of `fireYears`.
 #' @export

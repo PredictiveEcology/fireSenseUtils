@@ -44,7 +44,7 @@ test_that("the default folder is the production folder, whatever the options say
   expect_identical(seen, ignitionFitLedgerProductionFolder)
 })
 
-test_that("the listing is saved in destinationPath, for offline runs", {
+test_that("the listing is asked for in destinationPath, for offline runs", {
   d <- withr::local_tempdir()
   drive <- fakeDrive(setNames(list(list(modified = "2026-11-24T10:00:00Z", ledger = ledgerRows("4.1", 1))),
                               sp(1986:2024, "_crpsCauseAnnNat_20261118")))
