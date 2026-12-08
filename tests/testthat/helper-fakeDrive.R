@@ -17,11 +17,15 @@ fakeDrive <- function(files, env = parent.frame()) {
     list(modifiedTime = files[[n]]$modified, md5Checksum = unname(tools::md5sum(tf)))
   })
   testthat::local_mocked_bindings(
-    drive_ls = function(path, ...) ls,
     drive_download = function(...) stop("googledrive::drive_download() must not be called"),
     .package = "googledrive", .env = env)
+  ## CacheGeoLs() lists the folder (its login and offline handling are tested in reproducible);
   ## CacheGeoRead() reads (and, online, fetches) each ledger file: record which, and give its rows
   testthat::local_mocked_bindings(
+    CacheGeoLs = function(remote, destinationPath = NULL, ...) {
+      store$listed <- list(remote = remote, destinationPath = destinationPath)
+      data.frame(name = ls$name, modifiedTime = vapply(ls$drive_resource, `[[`, character(1), "modifiedTime"))
+    },
     CacheGeoRead = function(ledger, area, ...) {
       store$downloads <- c(store$downloads, ledger$file)
       store$calls[[length(store$calls) + 1L]] <- ledger
