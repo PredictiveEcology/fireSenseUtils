@@ -3,6 +3,8 @@
 \name{fitLedgerFolders}
 \alias{fitLedgerFolders}
 \alias{spreadFitLedgerFolder}
+\alias{spreadFitLedgerProductionFolder}
+\alias{ignitionFitLedgerProductionFolder}
 \alias{ignitionFitLedgerFolder}
 \alias{elfCacheFolder}
 \title{The Google Drive folders of the shared fit ledgers and the ELF map cache}
@@ -10,17 +12,20 @@
 spreadFitLedgerFolder(
   folder = if (isTRUE(testing)) getOption("fireSenseUtils.spreadFitLedgerFolderTesting",
     "https://drive.google.com/drive/folders/1nqSVuGRYxIvcgZMn7TIbn5HfRiUHR2xq") else
-    getOption("fireSenseUtils.spreadFitLedgerFolder",
-    "https://drive.google.com/drive/folders/1X9-mRjyLMNpgkP_cfqhbr_AQEPOsVCHf"),
+    getOption("fireSenseUtils.spreadFitLedgerFolder", spreadFitLedgerProductionFolder),
   testing = FALSE
 )
+
+spreadFitLedgerProductionFolder
+
+ignitionFitLedgerProductionFolder
 
 ignitionFitLedgerFolder(
   folder = if (isTRUE(testing))
     getOption("fireSenseUtils.ignitionFitLedgerFolderTesting",
     "https://drive.google.com/drive/folders/1nwJL5nz6E_7_9Ao7asNsNlmReCOIuOXl") else
     getOption("fireSenseUtils.ignitionFitLedgerFolder",
-    "https://drive.google.com/drive/folders/1Hhdtinm5pWt7P6A-p1MnzFHIJP_0ELq8"),
+    ignitionFitLedgerProductionFolder),
   testing = FALSE
 )
 
@@ -35,7 +40,9 @@ elfCacheFolder(
 \item{testing}{Logical. \code{TRUE}: the ledger folder's \code{"testing"} subfolder, for experiment fits.}
 }
 \value{
-A character string, the folder's url or id.
+A character string, the folder's url or id. \code{spreadFitLedgerProductionFolder} and
+\code{ignitionFitLedgerProductionFolder} are the production folders themselves (the defaults above), which no option
+changes: what \code{\link[=readFitLedger]{readFitLedger()}} falls back to.
 }
 \description{
 The spread-fit and ignition-fit ledger files (see \code{\link[=spreadFitFilenameFor]{spreadFitFilenameFor()}} and

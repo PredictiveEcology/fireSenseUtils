@@ -135,11 +135,9 @@ test_that("with a ledger, the upload records the unbuffered ELF and the scenario
   expect_identical(up$scenario, list(GCM = "NRV", SSP = 370, rep = 2))
 })
 
-test_that("an upload failure only warns", {
+test_that("an upload failure fails the job, so the queue marks it ERROR and a relaunch retries", {
   calls <- mockJob(fail = TRUE)
-  expect_warning(out <- runJob(fakeSim(), "6.6.1", phase = "all", uploadDir = "folderID"),
-                 "outSaveTarUpload failed: boom")
-  expect_identical(out, "simOut")
+  expect_error(runJob(fakeSim(), "6.6.1", phase = "all", uploadDir = "folderID"), "boom")
 })
 
 test_that("runJob() sources diagFile and profiles to rprofPrefix when they are given", {

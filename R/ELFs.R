@@ -680,7 +680,7 @@ moveSliversToOtherELFs <- function(lostPixels, ca, i, r) {
 #'   \code{$paths$modulePath}.
 #' @param urlELFresults Unused and deprecated; kept so existing calls still work. `runELFs()` no longer
 #'   reads this Google Drive file or uploads to it.
-#' @param whatOut string. One of `c("fittedNamesOnly", "allNames", "maps" )`. Partial
+#' @param whatOut string. One of `c("fittedNamesOnly", "allNames", "maps", "fireCounts")`. Partial
 #'   matching is active (i.e., `fit` will do `fittedNamesOnly`). Will
 #'   default to the first one if more than one supplied. If not `fittedNamesOnly` nor `allNames`,
 #'   then will do `maps`. `fittedNamesOnly` will return the vector of the `.ELFind` names
@@ -689,6 +689,9 @@ moveSliversToOtherELFs <- function(lostPixels, ca, i, r) {
 #'   will return a list of length 2, each with length `NROW(names(.ELFinds))`. These
 #'   are individual rasters, one per .ELFind, either with the entire map of 
 #'   Canada (`rasWhole`) or with a projection centered on the centroid of the ELF (`rasCentred`).
+#'   `fireCounts` returns a named numeric vector, most first: the natural ignitions over the module's
+#'   `fireYears` in each ELF as it is run (a merged ELF sums its members; `ELFfireStatus`), without
+#'   the excluded ELFs. 
 #' 
 #'
 #' @return
@@ -715,7 +718,7 @@ moveSliversToOtherELFs <- function(lostPixels, ca, i, r) {
 #'
 runELFs <- function(
     preRunSetupProject,
-    whatOut = c("fittedNamesOnly", "allNames", "maps"),
+    whatOut = c("fittedNamesOnly", "allNames", "maps", "fireCounts"),
     urlELFresults = paste0(
       "https://drive.google.com/file/d/",
       "1tkC944mPzR9-y-qCMDB5o2cAR_1MoDz4/view?usp=drive_link"
@@ -745,6 +748,15 @@ runELFs <- function(
                          if (length(zeroFireELFs))
                            paste0("^", gsub(".", "\\.", zeroFireELFs, fixed = TRUE), "$")),
                        collapse = "|")
+  if (grepl("^fire", whatOut[1])) {
+    ## natural ignitions over `fireYears` per ELF as it is run: a merged ELF sums its members
+    st <- sim$ELFfireStatus
+    if (is.null(st)) stop("runELFs(whatOut = \"fireCounts\") needs fireSense_ELFs' `fireYears` set (ELFfireStatus is NULL)")
+    runAs <- if (is.null(sim$ELFmerges)) st$ELF else vapply(st$ELF, ELFrunName, character(1), plan = sim$ELFmerges, USE.NAMES = FALSE)
+    counts <- vapply(split(st$naturalIgnitions, runAs), function(x) as.numeric(sum(x)), numeric(1))
+    keep <- grep(excludeELFs, invert = TRUE, value = TRUE, names(counts))
+    return(sort(counts[keep], decreasing = TRUE))
+  }
   if (grepl("^fit|^all", whatOut[1])) {
     if (grepl("^all", whatOut[1])){
       .ELFinds <- names(sim$ELFs$rasCentered)

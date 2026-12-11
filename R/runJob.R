@@ -52,8 +52,9 @@ phaseEvents <- function(phase = fireSensePhases, validates = FALSE, profiles = F
 #' @param diagFile A file to [source()] before the run, or `NA`.
 #' @param rprofPrefix If not `NA`, the run is profiled with [Rprof()] to
 #'   `<rprofPrefix>_<elf>_<pid>.out`.
-#' @param uploadDir The Google Drive folder that a finished `"all"` job saves its simList to with
-#'   `SpaDES.project::outSaveTarUpload()`, or `NULL` for no upload. A failed upload only warns.
+#' @param uploadDir Where a finished `"all"` job saves its simList with
+#'   `SpaDES.project::outSaveTarUpload()`: a Google Drive folder or a public S3 folder URL (see
+#'   `SpaDES.project::outUpload()`), or `NULL` for no upload. A failed upload fails the job.
 #' @param ledger A `reproducible::CacheGeoLedger()` that records each upload, with the ELF itself
 #'   (`studyAreaELF`, no buffer) as its polygon, so the run can be found by study area. `NULL`, the
 #'   default, records nothing: pass it only for runs others should find, not for experiments.
@@ -97,9 +98,8 @@ runJob <- function(sim, elf, phase = sim$params$fireSense_spreadFit$phase, fitQu
   simOut <- SpaDES.core::simInitAndSpades2(copy)
 
   if (phase == "all" && !hindcast && !is.null(uploadDir))
-    tryCatch(SpaDES.project::outSaveTarUpload(runName = sim$runName, sim = simOut, gFolder = uploadDir,
-                                              ledger = ledger, scenario = scenario,
-                                              area = if (!is.null(ledger)) simOut$studyAreaELF),
-             error = function(e) warning("outSaveTarUpload failed: ", conditionMessage(e), call. = FALSE))
+    SpaDES.project::outSaveTarUpload(runName = sim$runName, sim = simOut, gFolder = uploadDir,
+                                     ledger = ledger, scenario = scenario,
+                                     area = if (!is.null(ledger)) simOut$studyAreaELF)
   invisible(simOut)
 }
