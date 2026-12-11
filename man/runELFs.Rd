@@ -6,7 +6,7 @@
 \usage{
 runELFs(
   preRunSetupProject,
-  whatOut = c("fittedNamesOnly", "allNames", "maps"),
+  whatOut = c("fittedNamesOnly", "allNames", "maps", "fireCounts"),
   urlELFresults = paste0("https://drive.google.com/file/d/",
     "1tkC944mPzR9-y-qCMDB5o2cAR_1MoDz4/view?usp=drive_link")
 )
@@ -16,11 +16,12 @@ runELFs(
 \code{SpaDES.core::simInitAndSpades2()}, containing \code{$modules} and
 \code{$paths$modulePath}.}
 
-\item{whatOut}{string. One of \code{c("fittedNamesOnly", "allNames", "maps" )}. Partial
+\item{whatOut}{string. One of \code{c("fittedNamesOnly", "allNames", "maps", "fireCounts")}. Partial
 matching is active (i.e., \code{fit} will do \code{fittedNamesOnly}). Will
 default to the first one if more than one supplied. If not \code{fittedNamesOnly} nor \code{allNames},
 then will do \code{maps}. \code{fittedNamesOnly} will return the vector of the \code{.ELFind} names
-that have \verb{SpreadFit`` values in the Cloud Geo Cache. }allNames\verb{will return all .ELFind names, even if they have no fits.}maps\verb{or not one of the first two options, will return a list of length 2, each with length}NROW(names(.ELFinds))\verb{. These are individual rasters, one per .ELFind, either with the entire map of  Canada (}rasWhole\verb{) or with a projection centered on the centroid of the ELF (}rasCentred`).}
+that have \verb{SpreadFit`` values in the Cloud Geo Cache. }allNames\verb{will return all .ELFind names, even if they have no fits.}maps\verb{or not one of the first two options, will return a list of length 2, each with length}NROW(names(.ELFinds))\verb{. These are individual rasters, one per .ELFind, either with the entire map of  Canada (}rasWhole\verb{) or with a projection centered on the centroid of the ELF (}rasCentred\verb{). }fireCounts\verb{returns a named numeric vector, most first: the natural ignitions over the module's}fireYears\verb{in each ELF as it is run (a merged ELF sums its members;}ELFfireStatus`), without
+the excluded ELFs.}
 
 \item{urlELFresults}{Unused and deprecated; kept so existing calls still work. \code{runELFs()} no longer
 reads this Google Drive file or uploads to it.}
