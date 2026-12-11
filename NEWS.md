@@ -1,5 +1,6 @@
 # fireSenseUtils (development version)
 
+* New `cappedYearCurve(z, beta, zCap) = exp(beta * pmin(z, zCap))`, and `yearClimateMultiplier()` reads a capped year climate term (`shape = "capped"`, with `beta`, `zCap`, `norm`): log-linear up to `zCap`, flat above. It replaces the logistic shape in `fireSense_ignitionFit`, whose steepness and upper level ran to their bounds on 3 of 4 test ELFs. Logistic terms already stored still predict as before.
 * Finding the newest fit (`newestLedgerSuffix()`, `latestSpreadFits()`, `latestIgnitionFits()`) lists the ledger folder with `reproducible::CacheGeoLs()` (needs reproducible >= 3.2.1.9095), not `googledrive::drive_ls()`. A run with no Google login now lists a folder shared "Anyone with the link", as reading a ledger already did; before, it stopped with "Can't get Google credentials". The listing kept for offline runs now lives in the cache of `destinationPath` (it was a hidden `.ledgerListing_<id>.rds` file there).
 
 * `runELFs(whatOut = "fireCounts")`: the natural ignitions over `fireSense_ELFs`' `fireYears` in each ELF as it is run (a merged ELF sums its members), most first, without the excluded ELFs. A queue can then start the ELFs with the most fires first.
