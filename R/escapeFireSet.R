@@ -113,17 +113,12 @@ checkEscapeDefinition <- function(recorded, current = escapeDefinition(), what =
 fireStarts <- function(polys, flammableRTM, coreRaster = NULL, starts = NULL, idCol = NULL,
                        sizeCol = polySizeColTxt, polyCauseCol = polyCauseColTxt, coreIs = "ELF") {
   crsR <- terra::crs(flammableRTM)
-  polys <- asOneVect(polys)
+  polys <- polysOnGrid(polys, flammableRTM)
   if (!NROW(polys)) return(fireStartsOf(NULL, matrix(numeric(), ncol = 2), crsR, idCol, polyCauseCol))
-  if (!terra::same.crs(polys, flammableRTM)) polys <- terra::project(polys, crsR)
-  if (!".poly" %in% names(polys)) polys$.poly <- seq_len(NROW(polys))
   if (!".ha" %in% names(polys)) polys$.ha <- polySizeHa(polys, sizeCol)
 
   ## the pixels of each polygon, and whether they can burn
-  cl <- terra::cells(flammableRTM, polys)
-  cl <- data.table::data.table(.poly = polys$.poly[cl[, "ID"]], pixelID = as.integer(cl[, "cell"]))
-  flam <- terra::extract(flammableRTM, cl$pixelID)[[1]]
-  cl[, flammable := !is.na(flam) & flam > 0]
+  cl <- polygonCells(polys, flammableRTM)
 
   if (is.null(starts)) {
     xy <- snappedCentroids(polys, cl, flammableRTM)
@@ -142,10 +137,43 @@ fireStarts <- function(polys, flammableRTM, coreRaster = NULL, starts = NULL, id
   pts <- fireStartsOf(polys, xy, crsR, idCol, polyCauseCol)
   nBurnable <- burnable$n[match(polys$.poly, burnable$.poly)]
   nBurnable[is.na(nBurnable)] <- 0L
-  pts$burnableHa <- nBurnable * prod(terra::res(flammableRTM)) / 1e4
+  pts$burnableHa <- nBurnable * pixelAreaHa(flammableRTM)
   pts$pixelID <- terra::cellFromXY(flammableRTM, xy)
   pts$core <- inELFCore(pts, coreRaster, coreIs)
   pts
+}
+
+## One SpatVector from `polys` (see asOneVect()) in the CRS of `flammableRTM`, with `.poly` (default: its row)
+polysOnGrid <- function(polys, flammableRTM) {
+  polys <- asOneVect(polys)
+  if (!NROW(polys)) return(polys)
+  if (!terra::same.crs(polys, flammableRTM)) polys <- terra::project(polys, terra::crs(flammableRTM))
+  if (!".poly" %in% names(polys)) polys$.poly <- seq_len(NROW(polys))
+  polys
+}
+
+#' The pixels of fire polygons
+#'
+#' Every pixel of `flammableRTM` that a polygon touches, a polygon smaller than a pixel included (`terra::cells()`
+#' with `small = TRUE`: it has its one pixel). The lookup [fireStarts()] counts `burnableHa` from.
+#'
+#' @param polys Fire polygons: a `SpatVector` or `sf`, or a list of them (`NULL` elements dropped). Projected to the
+#'   CRS of `flammableRTM` if it differs. A `.poly` column numbers the polygons; default their row.
+#' @param flammableRTM `SpatRaster`, burnable above 0.
+#'
+#' @return A `data.table` with `.poly` (the polygon's number), `pixelID` (the cell of `flammableRTM`) and
+#'   `flammable` (logical: the cell can burn), one row per polygon and pixel; no rows without polygons.
+#' @export
+#' @importFrom data.table data.table
+#' @importFrom terra cells extract
+polygonCells <- function(polys, flammableRTM) {
+  polys <- polysOnGrid(polys, flammableRTM)
+  if (!NROW(polys)) return(data.table::data.table(.poly = integer(), pixelID = integer(), flammable = logical()))
+  cl <- terra::cells(flammableRTM, polys)
+  cl <- data.table::data.table(.poly = polys$.poly[cl[, "ID"]], pixelID = as.integer(cl[, "cell"]))
+  flam <- terra::extract(flammableRTM, cl$pixelID)[[1]]
+  cl[, flammable := !is.na(flam) & flam > 0]
+  cl[]
 }
 
 #' @rdname fireStarts
@@ -159,7 +187,7 @@ escapeFireSet <- function(polys, flammableRTM, coreRaster = NULL, definition = e
 
 ## the polygons of `polys` that are escapes of `definition`, with `.poly` their row in `polys` (as [fireStarts()]'s)
 escapesOf <- function(polys, definition, flammableRTM, sizeCol, polyCauseCol) {
-  escapePolys(polys, definition$escapeSizeHa, prod(terra::res(flammableRTM)) / 1e4, sizeCol,
+  escapePolys(polys, definition$escapeSizeHa, pixelAreaHa(flammableRTM), sizeCol,
               fireCauseCodes(escapeCauses(definition), "nbac"), polyCauseCol)
 }
 
@@ -191,7 +219,7 @@ escapeIgnitionPoints <- function(points, polys, fireSet, coreRaster, definition 
                                  pointSizeCol = "SIZE_HA", polyCauseCol = polyCauseColTxt) {
   causes <- escapeCauses(definition)
   points <- asOneVect(points)
-  points <- points[points$CAUSE %in% fireCauseCodes(causes, "nfdb"), ]
+  points <- modelledFires(points, causes, "nfdb")
   m <- ignitionPolygonPairs(points, polys, definition$escapeSizeHa, pixSizeHa, maxDistM, sizeCol = sizeCol,
                             causes = fireCauseCodes(causes, "nbac"), polyCauseCol = polyCauseCol)
   points <- m$points[!pickEscapePoints(m, pointSizeCol), ]
@@ -215,7 +243,8 @@ escapeIgnitionPoints <- function(points, polys, fireSet, coreRaster, definition 
 escapeFireSetDeps <- function() {
   list(escapeDefinition, escapeCauses, escapeFireSet, fireStarts, escapeIgnitionPoints, escapePolys, polySizeHa,
        isEscapeSize, asOneVect, startOf, snappedCentroids, fireStartsOf, inELFCore, escapesOf, ignitionsAt, nfdbCauseOf,
-       ignitionPolygonPairs, pickEscapePoints, fireCauseCodes, harmonizeBufferAndPoints, cleanUpSpreadFirePoints)
+       ignitionPolygonPairs, pickEscapePoints, fireCauseCodes, harmonizeBufferAndPoints, cleanUpSpreadFirePoints,
+       polygonIgnitions, modelledFires, prescribedFires)
 }
 
 ## the whole fire's size (ha): `sizeCol` if `polys` has it, else the area given
@@ -300,7 +329,7 @@ inELFCore <- function(x, coreRaster, coreIs = c("ELF", "mask"), grid = coreRaste
 nfdbCauseOf <- function(nbac) {
   out <- rep(NA_character_, length(nbac))
   for (g in c("natural", "unknown", "human", "other")) {
-    code <- setdiff(fireCauseCodes(g, "nfdb"), c("L", "", NA, "H-PB"))[1]
+    code <- setdiff(fireCauseCodes(g, "nfdb"), c("L", "", NA, prescribedNFDBCause))[1]
     out[nbac %in% fireCauseCodes(g, "nbac") & is.na(out)] <- code
   }
   out

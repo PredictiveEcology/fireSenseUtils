@@ -11,6 +11,8 @@
 \alias{burnableHaTxt}
 \alias{treedWetlandTxt}
 \alias{treedWetlandAgbTxt}
+\alias{domAgbTxt}
+\alias{secAgbTxt}
 \alias{ignitionsTxt}
 \alias{escapesTxt}
 \alias{coreFractionTxt}
@@ -19,6 +21,7 @@
 \alias{ignitionFitAdditionalColNamesTxt}
 \alias{spreadInterceptTxt}
 \alias{spreadFitCovCentreTxt}
+\alias{spreadFitClimateCurveParsTxt}
 \alias{spreadLinkTxt}
 \alias{spreadFitClimateRefTxt}
 \alias{spreadFitPowerLawGammaTxt}
@@ -39,7 +42,6 @@
 \alias{spreadFitPowerLawR2Txt}
 \alias{spreadFitPowerLawPcMarginTxt}
 \alias{spreadFitInSampleSizesTxt}
-\alias{spreadFitInteractionScreenTxt}
 \alias{spreadPowerLawPGrid}
 \alias{spreadClimateTxt}
 \alias{spreadClimateOptions}
@@ -47,6 +49,9 @@
 \alias{spreadActivationInterceptBounds}
 \alias{spreadFitDudYearShareTxt}
 \alias{spreadFitPcAtP50Txt}
+\alias{spreadFitCovMedianNonZeroTxt}
+\alias{spreadFitCovSDTxt}
+\alias{spreadFitInteractionScreenTxt}
 \alias{yearSpreadSDTxt}
 \alias{fireSpreadSDTxt}
 \alias{spreadRandomEffectTxt}
@@ -97,6 +102,9 @@ design (\code{spreadDesignCols()}), in \code{lower}/\code{upper} and in a ledger
 \item \code{spreadFitCovCentreTxt}: \code{character(1)}. Name of the ledger column that holds the covariate
 centres of a fit made with an intercept (currently \code{"covCentre_spread"}). It is not in
 \code{spreadFitAdditionalColNamesTxt}: a fit without an intercept writes no such column.
+\item \code{spreadFitClimateCurveParsTxt}: \code{character(1)}. Name of the ledger column that holds the centre \code{k} and scale \code{s} of each climate
+curve term of a fit made with \code{spreadClimateCurve} (currently \code{"climateCurvePars_spread"}; \code{\link[=climateCurvePars]{climateCurvePars()}}).
+A fit without curve terms writes no such column.
 \item \code{spreadLinkTxt}, \code{spreadFitClimateRefTxt}, \code{spreadFitPowerLawGammaTxt}, \code{spreadFitPowerLawShapeTxt}: \code{character(1)} each. Names of the
 ledger columns a fit made with a non-default \code{spreadLink} writes: \code{"spreadLink"} (holding
 \code{"climateOutside"} or \code{"powerLaw"}), \code{"climateRef_spread"} (the fit's climate reference from
@@ -159,9 +167,15 @@ years whose draw of the year effect puts every pixel at the floor at the referen
 \item \code{spreadFitPcAtP50Txt}: \code{character(1)}. Name of the ledger column that marks a fit whose \code{maxAsymptote} was fixed at
 p50, not fitted (\code{fireSense_spreadFit}'s \code{powerLawPcAtP50}; \code{"pcAtP50_spread"}), so its value is not read as a
 fitted one at its bound.
+\item \code{spreadFitCovMedianNonZeroTxt}, \code{spreadFitCovSDTxt}: \code{character(1)} each. Names of the ledger columns that hold, for each
+fuel covariate of the fit, the median of its non-zero values and its standard deviation over the fit's pixel-years
+(\code{\link[=spreadCovStats]{spreadCovStats()}}; \code{"covMedianNonZero_spread"}, \code{"covSD_spread"}). Both are on the scale of \code{covCentre_spread}
+(rescaled, before centring). A row written before them has neither, and \code{\link[=spreadFuelEffect]{spreadFuelEffect()}} gives it \code{NA}.
 \item \code{treedWetlandAgbTxt}: \code{character(1)}. Name of the pooled treed-wetland biomass column
 built by \code{fireSenseCovariatesCreate(fuelCovariates = "domSecWetland")} (currently
 \code{"treedWetland_agb"}).
+\item \code{domAgbTxt}, \code{secAgbTxt}: \code{character(1)}. Prefix of the dominant and secondary fuel-class biomass columns
+and spread terms, followed by the fuel class (currently \code{"dom_agb_"} and \code{"sec_agb_"}).
 }
 }
 \usage{

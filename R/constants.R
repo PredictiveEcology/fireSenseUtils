@@ -49,6 +49,9 @@
 #'   - `spreadFitCovCentreTxt`: `character(1)`. Name of the ledger column that holds the covariate
 #'     centres of a fit made with an intercept (currently `"covCentre_spread"`). It is not in
 #'     `spreadFitAdditionalColNamesTxt`: a fit without an intercept writes no such column.
+#'   - `spreadFitClimateCurveParsTxt`: `character(1)`. Name of the ledger column that holds the centre `k` and scale `s` of each climate
+#'     curve term of a fit made with `spreadClimateCurve` (currently `"climateCurvePars_spread"`; [climateCurvePars()]).
+#'     A fit without curve terms writes no such column.
 #'   - `spreadLinkTxt`, `spreadFitClimateRefTxt`, `spreadFitPowerLawGammaTxt`, `spreadFitPowerLawShapeTxt`: `character(1)` each. Names of the
 #'     ledger columns a fit made with a non-default `spreadLink` writes: `"spreadLink"` (holding
 #'     `"climateOutside"` or `"powerLaw"`), `"climateRef_spread"` (the fit's climate reference from
@@ -111,13 +114,19 @@
 #'   - `spreadFitPcAtP50Txt`: `character(1)`. Name of the ledger column that marks a fit whose `maxAsymptote` was fixed at
 #'     p50, not fitted (`fireSense_spreadFit`'s `powerLawPcAtP50`; `"pcAtP50_spread"`), so its value is not read as a
 #'     fitted one at its bound.
+#'   - `spreadFitCovMedianNonZeroTxt`, `spreadFitCovSDTxt`: `character(1)` each. Names of the ledger columns that hold, for each
+#'     fuel covariate of the fit, the median of its non-zero values and its standard deviation over the fit's pixel-years
+#'     ([spreadCovStats()]; `"covMedianNonZero_spread"`, `"covSD_spread"`). Both are on the scale of `covCentre_spread`
+#'     (rescaled, before centring). A row written before them has neither, and [spreadFuelEffect()] gives it `NA`.
 #'
 #'   - `treedWetlandAgbTxt`: `character(1)`. Name of the pooled treed-wetland biomass column
 #'     built by `fireSenseCovariatesCreate(fuelCovariates = "domSecWetland")` (currently
 #'     `"treedWetland_agb"`).
+#'   - `domAgbTxt`, `secAgbTxt`: `character(1)`. Prefix of the dominant and secondary fuel-class biomass columns
+#'     and spread terms, followed by the fuel class (currently `"dom_agb_"` and `"sec_agb_"`).
 #'
 #' @name fireSenseUtils-constants
-#' @aliases polygonIDTxt nonNFColNamesTxt yearTxt polyCauseColTxt polySizeColTxt youngAgeTxt burnableHaTxt treedWetlandTxt treedWetlandAgbTxt ignitionsTxt escapesTxt coreFractionTxt ignitionObjectiveTxt spreadFitAdditionalColNamesTxt ignitionFitAdditionalColNamesTxt spreadInterceptTxt spreadFitCovCentreTxt spreadLinkTxt spreadFitClimateRefTxt spreadFitPowerLawGammaTxt spreadFitPowerLawShapeTxt spreadLinkOptions spreadFitLowerAsymptoteTxt spreadFitRichardsNuTxt spreadRichardsNu spreadRichardsB spreadLowerAsymptoteMin spreadLinearLinks spreadPowerLawLinks spreadAsymptoteLinks spreadLinkParNames spreadPowerLawGamma spreadPowerLawShape spreadFitPowerLawPc50Txt spreadFitPowerLawR2Txt spreadFitPowerLawPcMarginTxt spreadFitInSampleSizesTxt spreadFitInteractionScreenTxt spreadPowerLawPGrid spreadClimateTxt spreadClimateOptions activationInterceptTxt spreadActivationInterceptBounds spreadFitDudYearShareTxt spreadFitPcAtP50Txt
+#' @aliases polygonIDTxt nonNFColNamesTxt yearTxt polyCauseColTxt polySizeColTxt youngAgeTxt burnableHaTxt treedWetlandTxt treedWetlandAgbTxt domAgbTxt secAgbTxt ignitionsTxt escapesTxt coreFractionTxt ignitionObjectiveTxt spreadFitAdditionalColNamesTxt ignitionFitAdditionalColNamesTxt spreadInterceptTxt spreadFitCovCentreTxt spreadFitClimateCurveParsTxt spreadLinkTxt spreadFitClimateRefTxt spreadFitPowerLawGammaTxt spreadFitPowerLawShapeTxt spreadLinkOptions spreadFitLowerAsymptoteTxt spreadFitRichardsNuTxt spreadRichardsNu spreadRichardsB spreadLowerAsymptoteMin spreadLinearLinks spreadPowerLawLinks spreadAsymptoteLinks spreadLinkParNames spreadPowerLawGamma spreadPowerLawShape spreadFitPowerLawPc50Txt spreadFitPowerLawR2Txt spreadFitPowerLawPcMarginTxt spreadFitInSampleSizesTxt spreadPowerLawPGrid spreadClimateTxt spreadClimateOptions activationInterceptTxt spreadActivationInterceptBounds spreadFitDudYearShareTxt spreadFitPcAtP50Txt spreadFitCovMedianNonZeroTxt spreadFitCovSDTxt spreadFitInteractionScreenTxt
 NULL
 
 #' @export
@@ -148,6 +157,12 @@ treedWetlandTxt <- "treedWetland"
 treedWetlandAgbTxt <- "treedWetland_agb"
 
 #' @export
+domAgbTxt <- "dom_agb_"
+
+#' @export
+secAgbTxt <- "sec_agb_"
+
+#' @export
 ignitionsTxt <- "ignitions"
 
 #' @export
@@ -174,6 +189,15 @@ spreadInterceptTxt <- "(Intercept)"
 
 #' @export
 spreadFitCovCentreTxt <- "covCentre_spread"
+
+#' @export
+spreadFitClimateCurveParsTxt <- "climateCurvePars_spread"
+
+#' @export
+spreadFitCovMedianNonZeroTxt <- "covMedianNonZero_spread"
+
+#' @export
+spreadFitCovSDTxt <- "covSD_spread"
 
 #' @export
 spreadLinkTxt <- "spreadLink"

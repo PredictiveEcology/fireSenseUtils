@@ -28,6 +28,24 @@ resolveDoFit <- function(doFit = NA, refitExisting = NA, stopIfNoPreRunFit = NA,
   NA
 }
 
+#' The `doFit` of a module in a simulation
+#'
+#' [resolveDoFit()] applied to one module's parameters, with the deprecation message only if `message = TRUE`: what a module that only
+#' reads another module's fit (`fireSense_dataPrepFit`, `fireSense_ELFs`) passes to [readFitLedger()].
+#'
+#' @param params One module's parameter list, e.g. `SpaDES.core::P(sim, module = "fireSense_spreadFit")`, or `NULL`
+#'   (the module is not in the simulation).
+#' @param module character; module name, as in [resolveDoFit()].
+#' @param message logical; send the deprecation message when an alias is set, as in [resolveDoFit()].
+#' @return `NA`, `TRUE` or `FALSE`; `FALSE` for `NULL` `params`.
+#' @export
+moduleDoFit <- function(params, module = "the fit module", message = FALSE) {
+  if (is.null(params)) return(FALSE)
+  unset <- function(x) if (is.null(x)) NA else x
+  resolveDoFit(unset(params$doFit), unset(params$refitExisting), unset(params$stopIfNoPreRunFit),
+               module = module, message = message)
+}
+
 #' Must this run fit, given `doFit` and the ledger?
 #'
 #' @param doFit `NA`, `TRUE` or `FALSE`, as returned by [resolveDoFit()].

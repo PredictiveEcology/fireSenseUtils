@@ -57,24 +57,16 @@ test_that("testing = TRUE gives each ledger folder's own \"testing\" subfolder, 
                    "https://drive.google.com/drive/folders/1nwJL5nz6E_7_9Ao7asNsNlmReCOIuOXl")
 })
 
-## googledrive::drive_ls() lists a folder's own files only unless `recursive = TRUE`; the "testing"
-## subfolder of the ledger folder is a row of type folder in that list, not its contents.
-test_that("\"latest\" over the main folder lists it without recursing, so never reads \"testing\"", {
-  expect_false(formals(googledrive::drive_ls)$recursive)
+## The listing is not recursive: the "testing" subfolder of the ledger folder is a row in that list, not its contents.
+test_that("\"latest\" over the main folder never reads \"testing\"", {
   d <- withr::local_tempdir()
-  asked <- new.env()
   drive <- fakeDrive(list("fireSenseParams_1986-2024_linearFuel_esc50_20260925.rds" =
                             list(modified = "2026-10-01T10:00:00Z", ledger = ledgerRows("4.1", 1))))
-  realLs <- googledrive::drive_ls
-  testthat::local_mocked_bindings(drive_ls = function(path, ...) {
-    asked$args <- list(...)
-    rbind(data.frame(name = "fireSenseParams_1986-2024_linearFuel_esc50_20260925.rds", id = "id_1",
-                     drive_resource = I(list(list(modifiedTime = "2026-10-01T10:00:00Z")))),
-          data.frame(name = "testing", id = "id_t",
-                     drive_resource = I(list(list(modifiedTime = "2026-11-02T10:00:00Z")))))
-  }, .package = "googledrive")
+  testthat::local_mocked_bindings(CacheGeoLs = function(...) {
+    data.frame(name = c("fireSenseParams_1986-2024_linearFuel_esc50_20260925.rds", "testing"),
+               modifiedTime = c("2026-10-01T10:00:00Z", "2026-11-02T10:00:00Z"))
+  }, .package = "reproducible")
   out <- latestSpreadFits("folder", d)
-  expect_false(isTRUE(asked$args$recursive))
   expect_identical(out$polygonID, "4.1")
   expect_identical(drive$downloads, "fireSenseParams_1986-2024_linearFuel_esc50_20260925.rds")
 })

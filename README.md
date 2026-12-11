@@ -1,7 +1,7 @@
 # fireSenseUtils
 
 <!-- badges: start -->
-[![R build status](https://github.com/PredictiveEcology/fireSenseUtils/workflows/R-CMD-check/badge.svg)](https://github.com/PredictiveEcology/fireSenseUtils/actions)
+[![R build status](https://github.com/PredictiveEcology/fireSenseUtils/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/PredictiveEcology/fireSenseUtils/actions)
 <!-- badges: end -->
 
 The goal of `fireSenseUtils` is to ...
