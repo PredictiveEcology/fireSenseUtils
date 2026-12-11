@@ -183,37 +183,19 @@ test_that("ledgerFileOrder(): the last 8-digit date of the suffix, undated last,
   expect_identical(n[ledgerFileOrder(n, m, "_linearFuel_esc50_20260925")], n[c(5, 2, 3, 4, 1)])
 })
 
-## Drive unreachable, as on a compute node with no internet: drive_ls() fails to resolve the host
-goOffline <- function(env = parent.frame()) {
+## Drive unreachable, as on a compute node with no internet: CacheGeoLs() (which falls back to the listing saved in
+## `destinationPath` cache, tested in reproducible) raises the connection error when it has no saved listing
+test_that("a connection error of the folder listing is raised", {
+  d <- withr::local_tempdir()
   testthat::local_mocked_bindings(
-    drive_ls = function(path, ...) stop("Could not resolve host: www.googleapis.com", call. = FALSE),
-    .package = "googledrive", .env = env)
-}
-
-test_that("offline, the saved file list gives the same files and rows", {
-  d <- withr::local_tempdir()
-  drive <- fakeDrive(list(
-    "fireSenseParams_1985-2024_linearFuel_esc50_20260925.rds" = list(modified = "2026-09-20T10:00:00Z",
-                                                      ledger = ledgerRows(c("4.1", "4.3"), c(1, 1))),
-    "fireSenseParams_1985-2025_linearFuel_esc50_20260925.rds" = list(modified = "2026-09-24T10:00:00Z",
-                                                      ledger = ledgerRows("4.1", 2))))
-  online <- latestSpreadFits("folder", d)
-  expect_true(file.exists(file.path(d, ".ledgerListing_folder.rds")))
-  goOffline()
-  expect_message(offline <- latestSpreadFits("folder", d), "cannot be reached; using the file list saved")
-  expect_identical(offline, online)
-  expect_identical(drive$downloads[3:4], drive$downloads[1:2])    # the same files, in the same order
-})
-
-test_that("offline with no saved file list, the connection error is raised", {
-  d <- withr::local_tempdir()
-  goOffline()
+    CacheGeoLs = function(...) stop("Could not resolve host: www.googleapis.com", call. = FALSE),
+    .package = "reproducible")
   expect_error(latestSpreadFits("folder", d), "resolve host")
 })
 
 test_that("a Drive error that is not a connection failure is raised", {
   d <- withr::local_tempdir()
-  testthat::local_mocked_bindings(drive_ls = function(path, ...) stop("Client error: (404) Not Found"),
-                                  .package = "googledrive")
+  testthat::local_mocked_bindings(CacheGeoLs = function(...) stop("Client error: (404) Not Found"),
+                                  .package = "reproducible")
   expect_error(latestSpreadFits("folder", d), "404")
 })

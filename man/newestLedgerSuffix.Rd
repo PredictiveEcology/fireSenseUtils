@@ -19,7 +19,7 @@ newestLedgerSuffix(
 \item{cloudFolderID}{The Drive folder; default: the model's production folder (\link{spreadFitLedgerProductionFolder},
 \link{ignitionFitLedgerProductionFolder}), whatever the ledger-folder options say.}
 
-\item{destinationPath}{Where the folder listing is saved, for runs with no internet.}
+\item{destinationPath}{Whose cache keeps the folder listing, for runs with no internet.}
 }
 \value{
 The suffix (e.g. \code{"_crpsCauseAnnNat_20261118"}), as \code{\link[=spreadFitFilenameFor]{spreadFitFilenameFor()}} takes it. Stops if the folder
