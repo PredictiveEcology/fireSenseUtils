@@ -332,6 +332,19 @@ test_that("runELFs returns fitted, all, or map ELFs without the excluded ones", 
   expect_named(maps$rasWhole, c("4.1", "6.1"))
 })
 
+test_that("runELFs fireCounts gives natural ignitions per run ELF, merged members summed, most first", {
+  prj <- list(modules = "fireSense_ELFs", paths = list(modulePath = withr::local_tempdir()),
+              params = list(fireSense_ELFs = list()))
+  sim <- localRunELFs(excluded = "4.2")
+  sim$ELFfireStatus <- data.table::data.table(ELF = c("1.1", "4.1", "4.2", "6.1", "6.2"),
+                                              naturalIgnitions = c(50, 10, 0, 7, 8))
+  sim$ELFmerges <- data.table::data.table(ELF = "6.1", action = "merge", members = list(c("6.1", "6.2")))
+
+  expect_identical(runELFs(prj, whatOut = "fireCounts"), c(`6.1` = 15, `4.1` = 10)) # 1.1 Arctic, 4.2 excluded
+  sim$ELFfireStatus <- NULL
+  expect_error(runELFs(prj, whatOut = "fireCounts"), "fireYears")
+})
+
 test_that("runELFs accepts partial whatOut matching (\"fit\" / \"allNames\")", {
   prj <- list(modules = "fireSense_ELFs", paths = list(modulePath = withr::local_tempdir()),
               params = list(fireSense_ELFs = list()))
