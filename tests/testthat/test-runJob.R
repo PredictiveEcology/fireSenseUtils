@@ -123,7 +123,7 @@ test_that("only a phase 'all' job that is not a hindcast uploads, and only with 
   expect_length(calls$upload, 1L)
 })
 
-test_that("with a ledger, the upload records the unbuffered ELF and the scenario", {
+test_that("with a ledger, the upload records the buffered study area and the scenario", {
   calls <- mockJob()
   testthat::local_mocked_bindings(simInitAndSpades2 = function(sim, ...)
     list(studyAreaELF = "ELF polygon", studyArea = "buffered"), .package = "SpaDES.core")
@@ -131,7 +131,7 @@ test_that("with a ledger, the upload records the unbuffered ELF and the scenario
          scenario = list(GCM = "NRV", SSP = 370, rep = 2))
   up <- calls$upload[[1]]
   expect_identical(up$ledger, "theLedger")
-  expect_identical(up$area, "ELF polygon")
+  expect_identical(up$area, "buffered")
   expect_identical(up$scenario, list(GCM = "NRV", SSP = 370, rep = 2))
 })
 
