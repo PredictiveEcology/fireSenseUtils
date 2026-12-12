@@ -16,14 +16,15 @@
 #' given to [SpaDES.core::Plots()] as `fn`.
 #'
 #' @param par The fitted parameters, as given to [.objfunSpreadFit()] (without `hillSlope1` and
-#'   `inflectionPoint1`, which are fixed at 1; `yearSpreadSD` last if fitted).
+#'   `inflectionPoint1`, which are fixed at 1; `fireSpreadSD` then `yearSpreadSD` last if fitted).
 #' @inheritParams .objfunSpreadFit
 #' @param Nreps Simulations per fire; use the fit's `Nreps`.
 #' @param seed If not `NULL`, the simulations run with this seed and the session's random number
 #'   stream is restored afterwards.
 #' @param ... Further arguments to [.objfunSpreadFit()], e.g. `escapeSizeHa`, `jumpTries`,
 #'   `jumpMeanDist`: give it what the fit was given. The objective's gates on implausible
-#'   landscapes are lifted (`lanscape1stQuantileThresh = Inf`) unless given here.
+#'   landscapes are lifted (`gateRefusal = "simulate"`, `lanscape1stQuantileThresh = Inf`) unless
+#'   given here, so every fire year is simulated with the fitted parameters.
 #'
 #' @return `spreadFitValidationData()`: a `data.table`, one row per spreadable pixel-year inside
 #'   the buffers of the fires the objective fits (`minFireSize`, `escapeSizeHa`): `year` (the name
@@ -32,7 +33,7 @@
 #'   probability, without the per-year random effect), and one column per covariate of the formula
 #'   with its raw value (the stored integer / 1000, before rescaling and mutual exclusivity).
 #'   `attr(, "spreadFitValidation")` holds what the plots need: the parameters, `covMinMax`,
-#'   `covCentre`, `lowerSpreadProb`, `link`, `climateRef`, `powerLawGamma`, `powerLawShape`, `Nreps`, the names of the covariates and of the
+#'   `covCentre`, `lowerSpreadProb`, `link`, `climateRef`, `powerLawPc50`, `activationIntercept`, `powerLawGamma`, `powerLawShape`, `lowerAsymptote`, `richardsNu`, `Nreps`, the names of the covariates and of the
 #'   annual (climate) ones, and `yearsNotSimulated` -- years the objective declined to simulate,
 #'   which have no rows.
 #'
@@ -43,11 +44,13 @@ spreadFitValidationData <- function(par, landscape, annualDTx1000, nonAnnualDTx1
                                     mutuallyExclusive = list("youngAge" = c("class", "nf")),
                                     covCentre = NULL, Nreps = 10, lowerSpreadProb = spreadProbFloor,
                                     maxFireSpread = spreadProbCeiling, link = NULL, fitYearSpreadSD = NULL,
-                                    climateRef = NULL, powerLawGamma = spreadPowerLawGamma,
-                                    powerLawShape = spreadPowerLawShape, seed = NULL, ...) {
+                                    fitFireSpreadSD = NULL, wholeLandscape = FALSE, climateRef = NULL, powerLawGamma = spreadPowerLawGamma,
+                                    powerLawShape = spreadPowerLawShape, lowerAsymptote = spreadProbFloor,
+                                    richardsNu = spreadRichardsNu, seed = NULL, powerLawPc50 = NULL,
+                                    fitActivationIntercept = NULL, pcAtP50 = NULL, ...) {
   if (!is.null(seed)) withr::local_seed(seed)
   objArgs <- utils::modifyList(
-    list(lanscape1stQuantileThresh = Inf, doAssertions = FALSE, verbose = 0),
+    list(gateRefusal = "simulate", lanscape1stQuantileThresh = Inf, doAssertions = FALSE, verbose = 0),
     list(...))
   sims <- do.call(.objfunSpreadFit, c(list(
     par = par, landscape = landscape, annualDTx1000 = annualDTx1000,
@@ -55,12 +58,16 @@ spreadFitValidationData <- function(par, landscape, annualDTx1000, nonAnnualDTx1
     historicalFires = historicalFires, fireBufferedListDT = fireBufferedListDT,
     covMinMax = covMinMax, mutuallyExclusive = mutuallyExclusive, covCentre = covCentre,
     Nreps = Nreps, lowerSpreadProb = lowerSpreadProb, maxFireSpread = maxFireSpread, link = link,
-    fitYearSpreadSD = fitYearSpreadSD, climateRef = climateRef, powerLawGamma = powerLawGamma,
-    powerLawShape = powerLawShape, returnBurned = TRUE), objArgs))
+    fitYearSpreadSD = fitYearSpreadSD, fitFireSpreadSD = fitFireSpreadSD, fitActivationIntercept = fitActivationIntercept,
+    pcAtP50 = pcAtP50,
+    wholeLandscape = wholeLandscape, climateRef = climateRef, powerLawPc50 = powerLawPc50, powerLawGamma = powerLawGamma,
+    powerLawShape = powerLawShape, lowerAsymptote = lowerAsymptote, richardsNu = richardsNu,
+    returnBurned = TRUE), objArgs))
   burned <- attr(sims, "burned")
 
   ## the parameters as the objective uses them
-  par <- splitSpreadPar(par, fitYearSpreadSD)$par
+  parSplit <- splitSpreadPar(par, fitYearSpreadSD, fitFireSpreadSD, fitActivationIntercept, powerLawPc50, pcAtP50)
+  par <- parSplit$par
   colsToUse <- spreadDesignCols(formulaToFit)
   covCols <- spreadCovCols(colsToUse)
   pp <- paramsSeparate(par, length(colsToUse))
@@ -74,8 +81,10 @@ spreadFitValidationData <- function(par, landscape, annualDTx1000, nonAnnualDTx1
                                       mutuallyExclusive, colsToUse, FALSE, pp$logisticPars,
                                       pp$covPars, maxFireSpread, lowerSpreadProb, covCentre = covCentre)
     p <- as.numeric(spreadProbFromCovs(as.matrix(used[, ..colsToUse]), pp$logisticPars, pp$covPars,
-                                       lowerSpreadProb, link = link, climateRef = climateRef,
-                                       powerLawGamma = powerLawGamma, powerLawShape = powerLawShape))
+                                       lowerSpreadProb, link = link, climateRef = climateRef, powerLawPc50 = powerLawPc50,
+                                       powerLawGamma = powerLawGamma, powerLawShape = powerLawShape,
+                                       lowerAsymptote = lowerAsymptote, richardsNu = richardsNu,
+                                       activationIntercept = parSplit$activationIntercept))
     raw <- spreadProbFromIntegerCovs(NULL, ann, nonAnnualDTx1000, indexNonAnnual, y, NULL, NULL,
                                      colsToUse, FALSE, pp$logisticPars, pp$covPars, maxFireSpread,
                                      lowerSpreadProb)
@@ -97,7 +106,9 @@ spreadFitValidationData <- function(par, landscape, annualDTx1000, nonAnnualDTx1
   data.table::setattr(out, "spreadFitValidation", list(
     logisticPars = pp$logisticPars, covPars = pp$covPars,
     covMinMax = if (!is.null(covMinMax)) as.list(covMinMax), covCentre = covCentre,
-    lowerSpreadProb = lowerSpreadProb, link = link, climateRef = climateRef, powerLawGamma = powerLawGamma, powerLawShape = powerLawShape, Nreps = Nreps, covariates = covCols,
+    lowerSpreadProb = lowerSpreadProb, link = link, climateRef = climateRef, powerLawPc50 = powerLawPc50,
+    activationIntercept = parSplit$activationIntercept, powerLawGamma = powerLawGamma, powerLawShape = powerLawShape,
+    lowerAsymptote = lowerAsymptote, richardsNu = richardsNu, Nreps = Nreps, covariates = covCols,
     intercept = spreadInterceptTxt %in% colsToUse,
     climateCols = intersect(covCols, names(annualDTx1000[[1]])),
     yearsNotSimulated = setdiff(names(burned), simYears)))
@@ -140,7 +151,8 @@ validationTheme <- function() {
 #' @param covariates The covariates to plot; all of the formula's by default.
 #' @param title Plot title; a default is used when `NULL`.
 #'
-#' @return `plotSpreadFitValidation()`: a `ggplot`, one panel per covariate. Pixel-years are binned
+#' @return `plotSpreadFitValidation()`: a `ggplot`, one panel per covariate (`NULL` for a model with none, `~ 1`,
+#'   or for a table with no pixel-years). Pixel-years are binned
 #'   by quantiles of the covariate: all of them for climate covariates, only those where it is
 #'   present (above its `covMinMax` minimum, else above 0) for the others, and one bin per value
 #'   for covariates with two values or fewer. Each bin shows the observed burned share and the
@@ -151,6 +163,7 @@ validationTheme <- function() {
 plotSpreadFitValidation <- function(d, nBins = 10L, covariates = NULL, title = NULL) {
   info <- validationInfo(d)
   covs <- if (is.null(covariates)) info$covariates else covariates
+  if (!length(covs)) return(NULL) # a model with no covariate (`~ 1`) has no panel
   binned <- rbindlist(lapply(covs, function(cn) {
     kind <- covariateKind(d, cn, info)
     keep <- presentRows(d, cn, kind, info)
@@ -169,6 +182,7 @@ plotSpreadFitValidation <- function(d, nBins = 10L, covariates = NULL, title = N
     set(b, NULL, "covariate", cn)
     b
   }))
+  if (!NROW(binned)) return(NULL) # no pixel-years: every year was refused (`yearsNotSimulated`)
   set(binned, NULL, "covariate", factor(binned$covariate, levels = covs))
   series <- c("observed", "simulated by the fit")
   long <- rbind(binned[, list(covariate, value, share = observed, series = series[1])],
@@ -196,7 +210,7 @@ plotSpreadFitValidation <- function(d, nBins = 10L, covariates = NULL, title = N
 
 #' @param bins Number of hexagons (or squares, without \pkg{hexbin}) across each panel.
 #'
-#' @return `plotSpreadFitResponse()`: a `ggplot`, one panel per covariate with more than two values.
+#' @return `plotSpreadFitResponse()`: a `ggplot`, one panel per covariate with more than two values (`NULL` when there is none).
 #'   The line is `logit(p)` the fitted parameters give a "pure stand": that covariate alone, every
 #'   other covariate absent (0 after rescaling: other fuels, youngAge, non-forest), and climate at
 #'   its median. Behind it, the pixel-years' own predicted `logit(p)` (only where the covariate is
@@ -208,8 +222,11 @@ plotSpreadFitResponse <- function(d, covariates = NULL, bins = 40L, title = NULL
   info <- validationInfo(d)
   covs <- if (is.null(covariates)) info$covariates else covariates
   kinds <- vapply(covs, covariateKind, character(1), d = d, info = info)
-  covs <- covs[kinds != "indicator"]
-  kinds <- kinds[kinds != "indicator"]
+  ## an interaction has no curve of its own: it is in each of its covariates' curves, below
+  show <- kinds != "indicator" & !covs %in% spreadInteractionCols(covs)
+  covs <- covs[show]
+  kinds <- kinds[show]
+  if (!length(covs)) return(NULL) # a model with no covariate (`~ 1`) has no curve
   allCovs <- info$covariates
   toUsed <- function(cn, v) {
     mm <- info$covMinMax[[cn]]
@@ -223,9 +240,12 @@ plotSpreadFitResponse <- function(d, covariates = NULL, bins = 40L, title = NULL
     ## covPars has the intercept's coefficient first when the fit has one; it multiplies a column of 1s
     if (isTRUE(info$intercept)) mat <- cbind(1, mat)
     stats::qlogis(as.numeric(spreadProbFromCovs(mat, info$logisticPars, info$covPars, info$lowerSpreadProb,
-                                                link = info$link, climateRef = info$climateRef,
+                                                link = info$link, climateRef = info$climateRef, powerLawPc50 = info$powerLawPc50,
+                                                activationIntercept = info$activationIntercept,
                                                 powerLawGamma = info$powerLawGamma,
-                                                powerLawShape = if (is.null(info$powerLawShape)) spreadPowerLawShape else info$powerLawShape)))
+                                                powerLawShape = if (is.null(info$powerLawShape)) spreadPowerLawShape else info$powerLawShape,
+                                                lowerAsymptote = if (is.null(info$lowerAsymptote)) spreadProbFloor else info$lowerAsymptote,
+                                                richardsNu = if (is.null(info$richardsNu)) spreadRichardsNu else info$richardsNu)))
   }
   pts <- list()
   cur <- list()
@@ -242,7 +262,10 @@ plotSpreadFitResponse <- function(d, covariates = NULL, bins = 40L, title = NULL
     mat <- matrix(base, nrow = length(grid), ncol = length(allCovs), byrow = TRUE,
                   dimnames = list(NULL, allCovs))
     mat[, cn] <- toUsed(cn, grid)
+    ## an interaction is the product of its covariates, on the scale the design has them (before centring)
     mat <- sweep(mat, 2L, centre)
+    ## an interaction is the product of its centred covariates (an interaction's own centre is 0)
+    mat <- as.matrix(spreadAddInteractions(data.table::as.data.table(mat), allCovs))[, allCovs, drop = FALSE]
     cur[[cn]] <- data.table(covariate = cn, value = grid, logitP = logitP(mat))
   }
   pts <- rbindlist(pts)
@@ -250,7 +273,11 @@ plotSpreadFitResponse <- function(d, covariates = NULL, bins = 40L, title = NULL
   lv <- intersect(covs, unique(cur$covariate))
   set(pts, NULL, "covariate", factor(pts$covariate, levels = lv))
   set(cur, NULL, "covariate", factor(cur$covariate, levels = lv))
-  limits <- stats::qlogis(c(info$lowerSpreadProb, info$logisticPars[[1]]))
+  ## with climate in the ceiling the ceiling is p50, which pc approaches; with the activation p50 bounds every pixel's own
+  ## ceiling; else the fitted pc
+  ceiling <- if (length(info$climateRef) && !is.null(info$powerLawPc50)) info$powerLawPc50 else info$logisticPars[[1]]
+  limits <- stats::qlogis(c(spreadLinkLower(info$link, info$lowerSpreadProb, info$lowerAsymptote), ceiling))
+  limits <- limits[is.finite(limits)]
   geomBins <- if (requireNamespace("hexbin", quietly = TRUE)) ggplot2::geom_hex else ggplot2::geom_bin_2d
   if (is.null(title)) title <- "Model response curves: what the fitted model predicts, not how well it fits"
   sub <- paste0(

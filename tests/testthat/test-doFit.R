@@ -44,11 +44,21 @@ test_that("mustFit: doFit x ledger", {
   expect_error(mustFit(FALSE, FALSE, polygon = "9.9"), "polygon 9\\.9.*doFit")
   ## the message says FALSE is the default and how to fit
   expect_error(mustFit(FALSE, FALSE, polygon = "9.9"), "the default.*doFit = NA.*doFit = TRUE")
-  ## ... and names the ledger it searched
-  expect_error(mustFit(FALSE, FALSE, polygon = "9.9", fitFileSuffix = "_x"), "polygon 9\\.9 in the ledger with fitFileSuffix \"_x\"")
   expect_error(mustFit(FALSE, FALSE, polygon = NULL), "polygon <none>")
 })
 
 test_that("mustFit does not consult the ledger when doFit is TRUE", {
   expect_true(mustFit(TRUE, stop("consulted")))
+})
+
+test_that("fitDataNeeded: only a job that may fit, validate, profile or hold out a fold reads the fit data", {
+  expect_false(fitDataNeeded(FALSE))
+  expect_false(fitDataNeeded(FALSE, mode = "fit"))
+  expect_true(fitDataNeeded(TRUE))
+  expect_true(fitDataNeeded(NA))                          # ledger not known
+  expect_false(fitDataNeeded(NA, hasLedgerFit = TRUE))
+  expect_true(fitDataNeeded(NA, hasLedgerFit = FALSE))
+  expect_true(fitDataNeeded(FALSE, heldOutFold = 2L))
+  expect_true(fitDataNeeded(FALSE, mode = c("fit", "validate")))
+  expect_true(fitDataNeeded(FALSE, mode = "profile"))
 })

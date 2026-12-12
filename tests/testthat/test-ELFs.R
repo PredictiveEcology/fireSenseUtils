@@ -332,6 +332,19 @@ test_that("runELFs returns fitted, all, or map ELFs without the excluded ones", 
   expect_named(maps$rasWhole, c("4.1", "6.1"))
 })
 
+test_that("runELFs fireCounts gives natural ignitions per run ELF, merged members summed, most first", {
+  prj <- list(modules = "fireSense_ELFs", paths = list(modulePath = withr::local_tempdir()),
+              params = list(fireSense_ELFs = list()))
+  sim <- localRunELFs(excluded = "4.2")
+  sim$ELFfireStatus <- data.table::data.table(ELF = c("1.1", "4.1", "4.2", "6.1", "6.2"),
+                                              naturalIgnitions = c(50, 10, 0, 7, 8))
+  sim$ELFmerges <- data.table::data.table(ELF = "6.1", action = "merge", members = list(c("6.1", "6.2")))
+
+  expect_identical(runELFs(prj, whatOut = "fireCounts"), c(`6.1` = 15, `4.1` = 10)) # 1.1 Arctic, 4.2 excluded
+  sim$ELFfireStatus <- NULL
+  expect_error(runELFs(prj, whatOut = "fireCounts"), "fireYears")
+})
+
 test_that("runELFs accepts partial whatOut matching (\"fit\" / \"allNames\")", {
   prj <- list(modules = "fireSense_ELFs", paths = list(modulePath = withr::local_tempdir()),
               params = list(fireSense_ELFs = list()))
@@ -459,4 +472,29 @@ test_that("makeELFs on the real ecostratification gives the ELF maps of the SCAN
     "9.2.2" = 6181, "9.2.3" = 6222, "9.3" = 5143)
   expect_setequal(names(cores), names(expected))
   expect_lte(max(abs(cores - expected[names(cores)])), 1)
+})
+
+test_that("makeELFs without x uses ELFtemplateRaster(destinationPath), the template the modules pass", {
+  skip_if_not_installed("dismo")
+  skip_if_not_installed("deldir")
+  ecos <- makeTestEcos()
+  dp <- localELFsDir()
+  local_mocked_bindings(prepInputs = function(url, ...) ecos, .package = "reproducible")
+  template <- terra::rasterize(ecos, terra::rast(ecos, resolution = 5000), field = 1)
+  askedFor <- NULL
+  local_mocked_bindings(ELFtemplateRaster = function(inputPath, ...) {
+    askedFor <<- inputPath
+    template
+  })
+
+  set.seed(1)
+  byDefault <- suppressWarnings(makeELFs(destinationPath = dp, useCache = FALSE))
+  ## its own folder: the first result reads the .tif files makeELFs() writes there, and Windows will
+  ## not let a second call overwrite an open file
+  set.seed(1)
+  supplied <- suppressWarnings(makeELFs(template, destinationPath = localELFsDir(), useCache = FALSE))
+
+  expect_identical(askedFor, dp)
+  expect_identical(names(byDefault$rasWhole), names(supplied$rasWhole))
+  expect_identical(terra::values(byDefault$poly), terra::values(supplied$poly))
 })

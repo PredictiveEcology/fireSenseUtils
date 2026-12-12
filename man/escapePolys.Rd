@@ -34,6 +34,7 @@ or \code{NULL} if \code{polys} has none.
 }
 \description{
 The polygons of \code{polys} at least \code{escapeSizeHa} and larger than one pixel, and, with \code{causes}, of those causes:
-the size and cause rule of \code{\link[=escapeDefinition]{escapeDefinition()}}, which \code{\link[=escapeFireSet]{escapeFireSet()}} and \code{\link[=ignitionPolygonPairs]{ignitionPolygonPairs()}} apply.
+the size and cause rule of \code{\link[=escapeDefinition]{escapeDefinition()}}, which \code{\link[=escapeFireSet]{escapeFireSet()}} and \code{\link[=ignitionPolygonPairs]{ignitionPolygonPairs()}} apply. A
+prescribed burn is never an escape (\code{\link[=modelledFires]{modelledFires()}}).
 Use it to select a definition's polygons rather than filtering by cause and size again.
 }

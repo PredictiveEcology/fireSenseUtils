@@ -22,10 +22,17 @@ spreadFitValidationData(
   maxFireSpread = spreadProbCeiling,
   link = NULL,
   fitYearSpreadSD = NULL,
+  fitFireSpreadSD = NULL,
+  wholeLandscape = FALSE,
   climateRef = NULL,
   powerLawGamma = spreadPowerLawGamma,
   powerLawShape = spreadPowerLawShape,
+  lowerAsymptote = spreadProbFloor,
+  richardsNu = spreadRichardsNu,
   seed = NULL,
+  powerLawPc50 = NULL,
+  fitActivationIntercept = NULL,
+  pcAtP50 = NULL,
   ...
 )
 
@@ -35,7 +42,7 @@ plotSpreadFitResponse(d, covariates = NULL, bins = 40L, title = NULL)
 }
 \arguments{
 \item{par}{The fitted parameters, as given to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}} (without \code{hillSlope1} and
-\code{inflectionPoint1}, which are fixed at 1; \code{yearSpreadSD} last if fitted).}
+\code{inflectionPoint1}, which are fixed at 1; \code{fireSpreadSD} then \code{yearSpreadSD} last if fitted).}
 
 \item{landscape}{A \code{SpatRaster} with extent, resolution, and projection (crs) used for
 \link[SpaDES.tools:spread2]{SpaDES.tools::spread2}.}
@@ -95,7 +102,8 @@ spread probability, after the link, so in a given year p can exceed \code{maxAsy
 
 \item{link}{Passed to \code{\link[=logisticAll]{logisticAll()}}: \code{NULL} for the form implied by the logistic parameters, or
 \code{"logistic3pUpper"} for the 3-parameter logistic with Stukel's upper tail, whose fourth logistic
-parameter is \code{upperTail1}, or \code{"powerLaw"} for \code{\link[=powerLawLink]{powerLawLink()}}: \code{maxAsymptote} is then \code{p_c}, fitted, and
+parameter is \code{upperTail1}, or \code{"powerLaw"}, \code{"powerLawSmooth"} or \code{"richards"} for \code{\link[=powerLawLink]{powerLawLink()}},
+\code{\link[=powerLawSmoothLink]{powerLawSmoothLink()}} or \code{\link[=richardsLink]{richardsLink()}}: \code{maxAsymptote} is then \code{p_c}, fitted, and
 the year effect (\code{fitYearSpreadSD}) is added to the linear predictor \code{x}, not to the logit of \code{p}, so a year
 cannot take \code{p} past \code{p_c}. Pass it explicitly when fitting: \code{par} may arrive unnamed.}
 
@@ -107,26 +115,67 @@ medians too large and the largest fires too small at once (2026-09-23). \code{sd
 without it, exactly (no random numbers are drawn). \code{NULL} (default): \code{TRUE} when \code{par} is named and
 includes \code{yearSpreadSD}. DEoptim passes \code{par} unnamed, so \code{runDEoptim()} sets it explicitly.}
 
+\item{fitFireSpreadSD}{If \code{TRUE}, \code{par} has the sd of a per-fire random effect, before \code{yearSpreadSD} if that is
+fitted too, else last: in each replicate every fire draws its own \code{eps ~ N(0, sd^2)}, added to the linear
+predictor of the cells it spreads to (\code{SpaDES.tools::spreadCpp()}'s \code{linkOffset}, one per fire, on top of
+the year's draw), so fires of one year can differ in how readily they spread. Only with
+\code{wholeLandscape = TRUE} (an error otherwise, when the sd is above 0). \code{sd = 0} draws no random numbers, so
+the objective is exactly the one without it. \code{NULL} (default): \code{TRUE} when \code{par} is named and includes
+\code{fireSpreadSD}. DEoptim passes \code{par} unnamed, so \code{runDEoptim()} sets it explicitly.}
+
+\item{wholeLandscape}{\code{FALSE} (default), or \code{TRUE}: every fire spreads on all the pixels of \code{annualDTx1000}
+(the whole landscape's tables) with no buffer edge, so no fire is cut and every term scores the size it
+burned unbounded. The linear predictor is computed once per year and the spread probability only for the
+cells a fire reaches (\code{SpaDES.tools::spreadCpp(link = )}, the doubles of \code{\link[=powerLawLink]{powerLawLink()}}, \code{\link[=powerLawSmoothLink]{powerLawSmoothLink()}} or
+\code{\link[=richardsLink]{richardsLink()}}), with
+no landscape-length vector per replicate, so a fit costs about what a buffered fit does. Needs
+\code{link} one of \link{spreadLinearLinks}; not with \code{penaliseRunaways = TRUE}, which stops fires at the buffer edge (both an
+error). \code{FALSE} changes nothing.}
+
 \item{climateRef}{\code{NULL} (default): the climate covariates are inside the logistic, under the
 \code{maxAsymptote} ceiling, as always. A named numeric or list (\code{\link[=spreadClimateRef]{spreadClimateRef()}}): climate is taken
 outside the ceiling, \code{p = plogis(qlogis(p0) + beta_clim * (climate - climateRef))} with \code{p0} the
 logistic of the other covariates; see \code{\link[=spreadProbFromCovs]{spreadProbFromCovs()}}, which computes both links. The year
 effect (\code{fitYearSpreadSD}) is added on the same logit, after climate. The gates
 (\code{\link[=spreadProbGateTest]{spreadProbGateTest()}}) and the saturation summary are then applied to \code{p0}, the spread probability
-at the reference climate, not to \code{p}.}
+at the reference climate, not to \code{p}. With a power-law \code{link} and \code{powerLawPc50}, climate is in the ceiling
+instead: it moves \code{pc} toward \code{powerLawPc50}, never past it (\code{\link[=spreadLinkInputs]{spreadLinkInputs()}}).}
 
-\item{powerLawGamma}{The \code{"powerLaw"} link's \code{gamma} (\code{\link[=powerLawLink]{powerLawLink()}}), fixed, not fitted; used only with
-\code{link = "powerLaw"}.}
+\item{powerLawGamma}{The \code{"powerLaw"} and \code{"powerLawSmooth"} links' \code{gamma} (\code{\link[=powerLawLink]{powerLawLink()}}), fixed, not fitted; used only with
+those links.}
 
-\item{powerLawShape}{The \code{"powerLaw"} link's curvature exponent \code{shape} (\code{\link[=powerLawLink]{powerLawLink()}}), fixed, not fitted;
-used only with \code{link = "powerLaw"}. Default 1.}
+\item{powerLawShape}{The \code{"powerLaw"} and \code{"powerLawSmooth"} links' curvature exponent \code{shape} (\code{\link[=powerLawLink]{powerLawLink()}}), fixed, not fitted;
+used only with those links. Default 1.}
+
+\item{lowerAsymptote}{The lower asymptote \code{L} of the \code{"powerLawSmooth"} and \code{"richards"} links (\code{\link[=powerLawSmoothLink]{powerLawSmoothLink()}},
+\code{\link[=richardsLink]{richardsLink()}}), fixed, not fitted, \verb{spreadLowerAsymptoteMin <= L <= spreadProbFloor} (\code{\link[=checkLinkParams]{checkLinkParams()}}); default \link{spreadProbFloor}. The spread-probability
+gates use it as their lower bound with those links (\code{\link[=spreadLinkLower]{spreadLinkLower()}}).}
+
+\item{richardsNu}{The \code{"richards"} link's \code{nu}, fixed, not fitted; default \link{spreadRichardsNu}.}
 
 \item{seed}{If not \code{NULL}, the simulations run with this seed and the session's random number
 stream is restored afterwards.}
 
+\item{powerLawPc50}{\code{NULL} (default), or the landscape's runaway threshold (\code{\link[=calibratePowerLaw]{calibratePowerLaw()}}). With \code{climateRef} and
+a power-law link it puts climate in the ceiling; needed then. The year effect and the per-fire effect stay on the
+fuel linear predictor. Without \code{climateRef} it is used only as the fixed \code{maxAsymptote} of \code{pcAtP50}.}
+
+\item{fitActivationIntercept}{If \code{TRUE}, \code{spreadClimate = "activation"} (\code{\link[=spreadLinkInputs]{spreadLinkInputs()}}): the element of \code{par}
+right before the random-effect sds is \code{activationIntercept} (\link{activationInterceptTxt}), the linear predictor at the
+reference climate, and \code{maxAsymptote} is not in \code{par} (it is \code{powerLawPc50}, \code{\link[=splitSpreadPar]{splitSpreadPar()}}). Fuel then sets each
+pixel's ceiling and climate, with the year and fire effects, is the linear predictor; the gates and the saturation
+summary look at \code{p}. Needs \code{climateRef}, \code{powerLawPc50} and \code{link = "powerLawSmooth"} with
+\code{lowerAsymptote = lowerSpreadProb}. \code{NULL} (default): \code{TRUE} when \code{par} is named and has \code{activationIntercept}.
+DEoptim passes \code{par} unnamed, so \code{runDEoptim()} sets it explicitly (\code{\link[=spreadRandomEffectArgs]{spreadRandomEffectArgs()}}).}
+
+\item{pcAtP50}{\code{NULL} (default) or \code{TRUE}: \code{maxAsymptote} (p_c of a power-law \code{link}) is not fitted and not in
+\code{par}; it is \code{powerLawPc50} (\code{fireSense_spreadFit}'s \code{powerLawPcAtP50}, \code{\link[=splitSpreadPar]{splitSpreadPar()}}). A named \code{par} that has
+\code{maxAsymptote} (a ledger row's) keeps it. The activation (\code{fitActivationIntercept}) implies it.}
+
 \item{...}{Further arguments to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}}, e.g. \code{escapeSizeHa}, \code{jumpTries},
 \code{jumpMeanDist}: give it what the fit was given. The objective's gates on implausible
-landscapes are lifted (\code{lanscape1stQuantileThresh = Inf}) unless given here.}
+landscapes are lifted (\code{gateRefusal = "simulate"}, \code{lanscape1stQuantileThresh = Inf}) unless
+given here, so every fire year is simulated with the fitted parameters.}
 
 \item{d}{The output of \code{spreadFitValidationData()}.}
 
@@ -146,18 +195,19 @@ of the fire year), \code{pixelID}, \code{observed} (1 if the pixel is inside an 
 probability, without the per-year random effect), and one column per covariate of the formula
 with its raw value (the stored integer / 1000, before rescaling and mutual exclusivity).
 \code{attr(, "spreadFitValidation")} holds what the plots need: the parameters, \code{covMinMax},
-\code{covCentre}, \code{lowerSpreadProb}, \code{link}, \code{climateRef}, \code{powerLawGamma}, \code{powerLawShape}, \code{Nreps}, the names of the covariates and of the
+\code{covCentre}, \code{lowerSpreadProb}, \code{link}, \code{climateRef}, \code{powerLawPc50}, \code{activationIntercept}, \code{powerLawGamma}, \code{powerLawShape}, \code{lowerAsymptote}, \code{richardsNu}, \code{Nreps}, the names of the covariates and of the
 annual (climate) ones, and \code{yearsNotSimulated} -- years the objective declined to simulate,
 which have no rows.
 
-\code{plotSpreadFitValidation()}: a \code{ggplot}, one panel per covariate. Pixel-years are binned
+\code{plotSpreadFitValidation()}: a \code{ggplot}, one panel per covariate (\code{NULL} for a model with none, \code{~ 1},
+or for a table with no pixel-years). Pixel-years are binned
 by quantiles of the covariate: all of them for climate covariates, only those where it is
 present (above its \code{covMinMax} minimum, else above 0) for the others, and one bin per value
 for covariates with two values or fewer. Each bin shows the observed burned share and the
 mean simulated burned share, at the bin's mean covariate value, with its number of
 pixel-years along the bottom.
 
-\code{plotSpreadFitResponse()}: a \code{ggplot}, one panel per covariate with more than two values.
+\code{plotSpreadFitResponse()}: a \code{ggplot}, one panel per covariate with more than two values (\code{NULL} when there is none).
 The line is \code{logit(p)} the fitted parameters give a "pure stand": that covariate alone, every
 other covariate absent (0 after rescaling: other fuels, youngAge, non-forest), and climate at
 its median. Behind it, the pixel-years' own predicted \code{logit(p)} (only where the covariate is

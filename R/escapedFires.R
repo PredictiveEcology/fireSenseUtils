@@ -30,7 +30,8 @@ asOneVect <- function(x) {
 #' The fire polygons that are escapes
 #'
 #' The polygons of `polys` at least `escapeSizeHa` and larger than one pixel, and, with `causes`, of those causes:
-#' the size and cause rule of [escapeDefinition()], which [escapeFireSet()] and [ignitionPolygonPairs()] apply.
+#' the size and cause rule of [escapeDefinition()], which [escapeFireSet()] and [ignitionPolygonPairs()] apply. A
+#' prescribed burn is never an escape ([modelledFires()]).
 #' Use it to select a definition's polygons rather than filtering by cause and size again.
 #'
 #' @param polys Fire polygons (`SpatVector` or `sf`, or a list of them, one per year; combined into one).
@@ -52,11 +53,8 @@ escapePolys <- function(polys, escapeSizeHa, pixSizeHa, sizeCol = NULL, causes =
   polys$.poly <- seq_len(NROW(polys))
   polys$.ha <- polySizeHa(polys, sizeCol)
   keep <- isEscapeSize(polys$.ha, escapeSizeHa, pixSizeHa)
-  if (!is.null(causes)) {
-    if (!polyCauseCol %in% names(polys)) stop("polys has no column '", polyCauseCol, "' to select causes from")
-    keep <- keep & polys[[polyCauseCol]][, 1] %in% causes
-  }
-  polys[which(keep), ]
+  polys <- polys[which(keep), ]
+  modelledFires(polys, causeCol = polyCauseCol, codes = causes)
 }
 
 #' Ignition points and the fire polygons they match
@@ -163,7 +161,10 @@ polygonIgnitions <- function(points, polys, starts, idCol, escapeSizeHa, pixSize
     warning("polys has no column '", polyCauseCol, "': no polygon ignitions added")
     p <- NULL
   }
-  if (NROW(p)) p <- p[p[[polyCauseCol]][, 1] %in% naturalPolyCauses & !seq_len(NROW(p)) %in% m$pairs[, "poly"], ]
+  if (NROW(p)) {
+    p <- modelledFires(p[!seq_len(NROW(p)) %in% m$pairs[, "poly"], ], causeCol = polyCauseCol, codes = naturalPolyCauses,
+                       dropPrescribed = FALSE) # p is escapePolys()'s, already without prescribed burns
+  }
   if (!NROW(p)) return(none)
   starts <- terra::project(asOneVect(starts), terra::crs(m$points))
   at <- startOf(p, starts, idCol)

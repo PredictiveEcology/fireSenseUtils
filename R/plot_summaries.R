@@ -6,6 +6,12 @@ utils::globalVariables(c(
 
 #' Locate per-replicate simulation output files
 #'
+#' The replicates are the replicate folders that occur in `simFiles` (`rep3`, `rep03` or a
+#' bare `3`), as `SpaDES.core::dirnamesFromSet()` finds them. Each replicate's file is the one
+#' named `filename` directly in its folder (`SpaDES.core::repFiles()`), so a file of the same
+#' name in a subfolder of a replicate, or in a folder that is not a replicate, is not taken for
+#' a replicate's. A replicate with no such file stops.
+#'
 #' @param simFiles character vector of simulation output file paths (e.g. the `file`
 #'    column of `SpaDES.core::outputs(sim)`).
 #'
@@ -24,23 +30,18 @@ utils::globalVariables(c(
          "column of SpaDES.core::outputs(sim).", call. = FALSE)
   }
 
-  f <- simFiles[basename(simFiles) == filename]
-  ## the replicate folder of each file (`rep3`, `rep03` or a bare `3`), as SpaDES.core finds it
-  repDir <- vapply(f, function(x) {
-    d <- SpaDES.core::dirnamesFromSet(x, set = .maxReps, leafOnly = FALSE)
-    if (length(d)) d else NA_character_
-  }, character(1), USE.NAMES = FALSE)
-  repNum <- as.integer(sub("^.*?([0-9]+)$", "\\1", basename(repDir), perl = TRUE))
-  f <- f[!is.na(repNum)]
-  repNum <- repNum[!is.na(repNum)]
-
-  if (length(f) == 0L) {
+  ## a path listed twice (e.g. in the row-bound outputs of several runs) is one file
+  simFiles <- unique(as.character(simFiles))
+  if (!any(basename(simFiles) == filename)) {
     stop("no file named '", filename, "' found among `simFiles`.", call. = FALSE)
   }
 
-  f <- f[order(repNum)]
-  names(f) <- as.character(sort(repNum))
-  f
+  ## the replicate folders, named by replicate number and in that order
+  repDirs <- SpaDES.core::dirnamesFromSet(simFiles, set = .maxReps, leafOnly = FALSE)
+  if (length(repDirs) == 0L) {
+    stop("no replicate folder (e.g. `rep1`, `rep01` or `1`) found among `simFiles`.", call. = FALSE)
+  }
+  SpaDES.core::repFiles(repDirs, filename, simFiles)
 }
 
 #' Stop with the errors raised inside `mclapply()`
@@ -97,7 +98,10 @@ utils::globalVariables(c(
 #'
 #' @template summary_plots
 #'
-#' @param pixelSize raster pixel (cell) side length (m); a fire larger than one pixel (`pixelSize^2 / 1e4` ha) is an escape
+#' @param pixelSize raster pixel (cell) side length (m)
+#'
+#' @param escapeSizeHa fire size (ha) above which a fire is an escape, on the observed and the simulated side;
+#'    default one pixel (`pixelSize^2 / 1e4` ha)
 #'
 #' @param firePolys A `sf` spatial polygons of historic fire burn areas, from the Canadian
 #'    National Fire Database.
@@ -113,7 +117,8 @@ utils::globalVariables(c(
 #' @export
 #' @importFrom data.table as.data.table setnames
 plotHistoricFires <- function(climateScenario, studyAreaName, outputDir,
-                              pixelSize, firePolys, ignitionPoints, simFiles, sizeCol = "SIZE_HA") {
+                              pixelSize, firePolys, ignitionPoints, simFiles, sizeCol = "SIZE_HA",
+                              escapeSizeHa = .pixelAreaHa(pixelSize)) {
   if (requireNamespace("ggplot2", quietly = TRUE) &&
     requireNamespace("SpaDES.core", quietly = TRUE)) {
     ## A historical run has no scenario, and carries NA for it -- usually R's
@@ -127,13 +132,12 @@ plotHistoricFires <- function(climateScenario, studyAreaName, outputDir,
     scenSubtitle <- paste(scenParts, collapse = " ")
 
     historicalBurns <- as.data.table(.attributes(firePolys))
-    pixelSizeHa <- .pixelAreaHa(pixelSize)
 
     ## area burned sums every fire, as the simulated series does (the burn summary has one row per
-    ## fire); escapes are the fires larger than one pixel, on both sides
+    ## fire); escapes are the fires larger than `escapeSizeHa`, on both sides
     historicalBurns[, .size := as.numeric(get(sizeCol))]
     historicalBurns <- historicalBurns[
-      , .(sumBurn = sum(.size), nFires = sum(.size > pixelSizeHa)), .(YEAR)
+      , .(sumBurn = sum(.size), nFires = sum(.size > escapeSizeHa)), .(YEAR)
     ]
     setnames(historicalBurns, "YEAR", "year")
     historicalBurns[, stat := "observed"]
@@ -151,7 +155,7 @@ plotHistoricFires <- function(climateScenario, studyAreaName, outputDir,
     ## per replicate and year; a year in which a replicate had no fire counts as 0, not as missing,
     ## so the median across replicates is not taken over the replicates that happened to burn
     perRep <- burnSummary[, .(sumBurn = sum(areaBurnedHa), N = .N,
-                              nFires = sum(areaBurnedHa > pixelSizeHa)), .(year, rep)]
+                              nFires = sum(areaBurnedHa > escapeSizeHa)), .(year, rep)]
     perRep <- perRep[data.table::CJ(year = unique(year), rep = unique(rep)), on = c("year", "rep")]
     for (col in c("sumBurn", "N", "nFires")) data.table::set(perRep, which(is.na(perRep[[col]])), col, 0)
     projected <- rbind(perRep[, stat := "projected"],

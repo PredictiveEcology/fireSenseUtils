@@ -55,6 +55,9 @@ runDEoptim(
   yearAreaWeight = 0,
   areaDistWeight = 0,
   crpsWeights = NULL,
+  annualAreaYearWeights = "equal",
+  annualClimateCovariate = "CMDsm",
+  yearClimateZ = NULL,
   gateRefusal = "minLik",
   penaliseRunaways = TRUE,
   runawayEdgeFrac = fireSenseRunawayEdgeFrac,
@@ -66,8 +69,12 @@ runDEoptim(
   covCentre = NULL,
   convergence = NULL,
   climateRef = NULL,
+  powerLawPc50 = NULL,
+  pcAtP50 = NULL,
   powerLawGamma = spreadPowerLawGamma,
   powerLawShape = spreadPowerLawShape,
+  lowerAsymptote = spreadProbFloor,
+  richardsNu = spreadRichardsNu,
   wholeLandscape = FALSE
 )
 
@@ -141,7 +148,9 @@ Passed to \link[DEoptim:DEoptim]{DEoptim::DEoptim}.
 If named and including \code{yearSpreadSD} (which must be last), the per-year random effect (a seasonal departure) of
 \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}} (\code{fitYearSpreadSD}) is fitted, in the fit and in the re-score. Likewise \code{fireSpreadSD}, the
 per-fire random effect (\code{fitFireSpreadSD}; needs \code{wholeLandscape = TRUE}), which comes just before
-\code{yearSpreadSD}, or last without it. A fit without \code{fireSpreadSD} keeps its cache keys.}
+\code{yearSpreadSD}, or last without it. A fit without \code{fireSpreadSD} keeps its cache keys. With \code{activationIntercept}
+(\link{activationInterceptTxt}), right before them and without \code{maxAsymptote}, the fit is \code{spreadClimate = "activation"}
+(\code{fitActivationIntercept} of \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}}); it needs \code{climateRef} and \code{powerLawPc50}.}
 
 \item{upper}{Numeric vector. Upper bounds for the parameters being optimized.
 Passed to \link[DEoptim:DEoptim]{DEoptim::DEoptim}.}
@@ -209,8 +218,8 @@ object as \code{attr(DE, "finalRescore")}, for \code{\link[=bestByReplicatedMean
 final-population re-score, so both evaluate the same objective. The defaults are that function's.
 Before these existed, every fit used those defaults whatever the caller wanted.}
 
-\item{link}{Passed to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}} in the fit and the re-score: \code{NULL} or
-\code{"logistic3pUpper"}. Needed because DEoptim may hand the objective an unnamed \code{par}.}
+\item{link}{Passed to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}} in the fit and the re-score: \code{NULL},
+\code{"logistic3pUpper"} or one of \link{spreadLinearLinks}. Needed because DEoptim may hand the objective an unnamed \code{par}.}
 
 \item{escapeSizeHa}{Passed to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}} in the fit and the re-score: the size (ha) a
 fire must reach to count as escaped. \code{NULL} keeps the historical rules.}
@@ -222,6 +231,15 @@ and the final-population re-score. Off by default (\code{0}).}
 the weights of its \code{tests = "crps"} objective (\code{NULL}, the default, is \code{\link[=crpsWeightsDefault]{crpsWeightsDefault()}}; its \code{annualArea} weight, 0 by default, adds each year's area burned), and whether
 a year that fails the spread probability gates is scored as refused (\code{"minLik"}, default) or simulated
 (\code{"simulate"}). With the defaults they add nothing to the fit's cache key.}
+
+\item{annualAreaYearWeights}{Passed to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}}, in the fit and the re-score: \code{"equal"} (default) or
+\code{"climate"}, which weights each year of the \code{crpsWeights$annualArea} term by \code{abs(z)} of the year's standardised climate,
+rescaled to average 1 (extreme-climate years count more; the term's scale is unchanged on average).
+\code{"equal"} adds nothing to the fit's cache key.}
+
+\item{annualClimateCovariate, yearClimateZ}{Passed to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}}, in the fit and the re-score: the climate covariate
+(default \code{"CMDsm"}, the ignition year-climate covariate) whose yearly mean gives the year climate \code{z} of the \code{"climate"} weights
+and of \code{crpsWeights$climateSlope}, and \code{z} itself when the covariate is not in \code{annualDTx1000} (\code{NULL}: not given, not in the cache key).}
 
 \item{penaliseRunaways}{Passed to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}} in the fit and the re-score: \code{TRUE} (default)
 stops a simulated fire at the first open edge pixel of its buffer; it is cut either way. The edge
@@ -256,13 +274,24 @@ diagnostics: \code{NULL} (default) keeps climate under the \code{maxAsymptote} c
 key are what they were; a named numeric (\code{\link[=spreadClimateRef]{spreadClimateRef()}}) takes climate outside the ceiling
 (\code{\link[=spreadProbFromCovs]{spreadProbFromCovs()}}).}
 
-\item{powerLawGamma}{The \code{"powerLaw"} link's \code{gamma} (\code{\link[=powerLawLink]{powerLawLink()}}), passed to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}} in the
-fit and the re-score. Used only with \code{link = "powerLaw"}; with any other link it is left out of the cache
+\item{powerLawPc50}{Passed to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}} with \code{climateRef}: \code{NULL} (default), or the landscape's runaway
+threshold (\code{\link[=calibratePowerLaw]{calibratePowerLaw()}}), which with a power-law \code{link} puts climate in the ceiling (\code{\link[=spreadLinkInputs]{spreadLinkInputs()}}).
+\code{NULL} leaves the call and its cache key as they were.}
+
+\item{pcAtP50}{Passed to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}} like \code{powerLawPc50}: \code{TRUE} when \code{lower} has no \code{maxAsymptote} because
+p_c is fixed at \code{powerLawPc50}. \code{NULL} (default) leaves the call and its cache key as they were.}
+
+\item{powerLawGamma}{The \code{"powerLaw"} and \code{"powerLawSmooth"} links' \code{gamma} (\code{\link[=powerLawLink]{powerLawLink()}}), passed to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}} in the
+fit and the re-score. Used only with those links; with any other link it is left out of the cache
 keys (\code{\link[=powerLawOmitArgs]{powerLawOmitArgs()}}) and the re-score's arguments, so they are what they were.}
 
 \item{powerLawShape}{The \code{"powerLaw"} link's curvature exponent \code{shape} (\code{\link[=powerLawLink]{powerLawLink()}}), fixed, passed like
 \code{powerLawGamma}. At its default, 1, it is left out of the cache keys and the re-score's arguments, so fits made
 before it existed are found.}
+
+\item{lowerAsymptote, richardsNu}{The lower asymptote of the \code{"powerLawSmooth"} and \code{"richards"} links and the \code{nu} of
+\code{"richards"} (\code{\link[=powerLawSmoothLink]{powerLawSmoothLink()}}, \code{\link[=richardsLink]{richardsLink()}}), fixed, passed like \code{powerLawGamma}. Used only with those links;
+with any other link they are left out of the cache keys and the re-score's arguments (\code{\link[=powerLawOmitArgs]{powerLawOmitArgs()}}).}
 
 \item{wholeLandscape}{Passed to \code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}} in the fit and the re-score: \code{TRUE} spreads every fire on
 all pixels of \code{annualDTx1000} (the whole landscape's tables), see there. \code{FALSE} (default) adds nothing to

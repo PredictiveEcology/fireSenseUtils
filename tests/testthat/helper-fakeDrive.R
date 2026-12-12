@@ -17,11 +17,15 @@ fakeDrive <- function(files, env = parent.frame()) {
     list(modifiedTime = files[[n]]$modified, md5Checksum = unname(tools::md5sum(tf)))
   })
   testthat::local_mocked_bindings(
-    drive_ls = function(path, ...) ls,
     drive_download = function(...) stop("googledrive::drive_download() must not be called"),
     .package = "googledrive", .env = env)
+  ## CacheGeoLs() lists the folder (its login and offline handling are tested in reproducible);
   ## CacheGeoRead() reads (and, online, fetches) each ledger file: record which, and give its rows
   testthat::local_mocked_bindings(
+    CacheGeoLs = function(remote, destinationPath = NULL, ...) {
+      store$listed <- list(remote = remote, destinationPath = destinationPath)
+      data.frame(name = ls$name, modifiedTime = vapply(ls$drive_resource, `[[`, character(1), "modifiedTime"))
+    },
     CacheGeoRead = function(ledger, area, ...) {
       store$downloads <- c(store$downloads, ledger$file)
       store$calls[[length(store$calls) + 1L]] <- ledger
@@ -32,10 +36,11 @@ fakeDrive <- function(files, env = parent.frame()) {
   store
 }
 
-ledgerRows <- function(ids, value) {
+ledgerRows <- function(ids, value, writtenAt = NULL) {
   geom <- sf::st_sfc(lapply(seq_along(ids), function(i) sf::st_polygon(list(rbind(
     c(i, 0), c(i + 1, 0), c(i + 1, 1), c(i, 1), c(i, 0))))))
   df <- data.frame(polygonID = ids, objFunVal = value)
   df$geometry <- geom
+  if (!is.null(writtenAt)) df$writtenAt <- rep(as.POSIXct(writtenAt, tz = "UTC"), length.out = length(ids))
   df
 }

@@ -17,19 +17,15 @@ supplied by \code{to} or \code{projectTo}. If no \code{SpatRaster} is supplied, 
 default to resolution of \code{10000} m (10 km x 10 km).
 }
 \description{
-Data is not publicly available; it is currently stored in a User Access Controlled location.
-Data comes from William Burrows. Please contact him to obtain data.
+Data comes from William Burrows (ECCC). With his permission, it is hosted publicly on
+Arbutus object storage; see \code{\link[=prepare_LightningData]{prepare_LightningData()}}.
 This function will get the data (which is in a \code{.txt} format) and do all the necessary
 sequence of calculations to create a \code{SpatRaster}.
 }
 \examples{
 \dontrun{
-# The example fetches from a Google Drive folder that requires
-# `drive_auth()` credentials. R CMD check runs examples
-# non-interactively where no Drive token is available, so the body
-# is gated under \dontrun{} to keep docs complete without breaking
-# checks.
-if (require(googledrive, quietly = TRUE)) {
+# The example downloads about 50 MB, so it is not run by R CMD check.
+{
   crsToUse <- paste("+proj=lcc +lat_0=0 +lon_0=-95 +lat_1=49 +lat_2=77",
                     "+x_0=0 +y_0=0 +datum=NAD83 +units=m +no_defs")
   ras <- terra::rast(
@@ -38,13 +34,13 @@ if (require(googledrive, quietly = TRUE)) {
     vals = 1,
     crs = crsToUse
   )
-  ## Google Drive folder:
-  ## <https://drive.google.com/drive/folders/1ftpKKUO8BZcJ9ba4LDWcmF5uQkpRGmku>
+  base <- paste0("https://object-arbutus.alliancecan.ca/",
+                 "529feda02d404836b0e91b1d360b4df0:predictiveecology/lightning/")
   data <- list(
-    lightningDays = "1jeKJquhVJsesoNk2EPP1QZkttX3Zwp5c",
-    lightningDensity = "12fnhfKtER-JXkl06M4_yZ3GvpZWtQlIr",
-    positiveCG = "1bn6cQ23tvPicFLHn1tz4Z3AqDzJI4r60",
-    positiveCGdensity = "1GNixhXj1Ex1jT0tWXfhmxef-dX3ze1a4"
+    lightningDays = paste0(base, "CGltngdays_1999-2024.txt"),
+    lightningDensity = paste0(base, "CGflashden_1999-2024.txt"),
+    positiveCG = paste0(base, "positive_CGflashden_1999-2024.txt"),
+    lightningMaxDensity = paste0(base, "CGmaxflashden_1999-2024.txt")
   )
   lightning <- Map(
     url = data,

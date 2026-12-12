@@ -11,24 +11,47 @@
 \alias{burnableHaTxt}
 \alias{treedWetlandTxt}
 \alias{treedWetlandAgbTxt}
+\alias{domAgbTxt}
+\alias{secAgbTxt}
 \alias{ignitionsTxt}
 \alias{escapesTxt}
+\alias{coreFractionTxt}
 \alias{ignitionObjectiveTxt}
 \alias{spreadFitAdditionalColNamesTxt}
 \alias{ignitionFitAdditionalColNamesTxt}
 \alias{spreadInterceptTxt}
 \alias{spreadFitCovCentreTxt}
+\alias{spreadFitClimateCurveParsTxt}
 \alias{spreadLinkTxt}
 \alias{spreadFitClimateRefTxt}
 \alias{spreadFitPowerLawGammaTxt}
 \alias{spreadFitPowerLawShapeTxt}
 \alias{spreadLinkOptions}
+\alias{spreadFitLowerAsymptoteTxt}
+\alias{spreadFitRichardsNuTxt}
+\alias{spreadRichardsNu}
+\alias{spreadRichardsB}
+\alias{spreadLowerAsymptoteMin}
+\alias{spreadLinearLinks}
+\alias{spreadPowerLawLinks}
+\alias{spreadAsymptoteLinks}
+\alias{spreadLinkParNames}
 \alias{spreadPowerLawGamma}
 \alias{spreadPowerLawShape}
 \alias{spreadFitPowerLawPc50Txt}
 \alias{spreadFitPowerLawR2Txt}
 \alias{spreadFitPowerLawPcMarginTxt}
+\alias{spreadFitInSampleSizesTxt}
 \alias{spreadPowerLawPGrid}
+\alias{spreadClimateTxt}
+\alias{spreadClimateOptions}
+\alias{activationInterceptTxt}
+\alias{spreadActivationInterceptBounds}
+\alias{spreadFitDudYearShareTxt}
+\alias{spreadFitPcAtP50Txt}
+\alias{spreadFitCovMedianNonZeroTxt}
+\alias{spreadFitCovSDTxt}
+\alias{spreadFitInteractionScreenTxt}
 \alias{yearSpreadSDTxt}
 \alias{fireSpreadSDTxt}
 \alias{spreadRandomEffectTxt}
@@ -53,6 +76,8 @@ the fit's target size (currently \code{"BURNABLE_HA"}).
 (currently \code{"ignitions"}).
 \item \code{escapesTxt}: \code{character(1)}. Name of the escapes column
 (currently \code{"escapes"}).
+\item \code{coreFractionTxt}: \code{character(1)}. Name of the column of the ignition covariates with the share of a coarse
+pixel in the ELF's core (currently \code{"coreFraction"}). An exposure, not a covariate: \code{rescaleCovariates()} does not scale it.
 \item \code{polyCauseColTxt}: \code{character(1)}. The cause column of NBAC fire polygons (currently \code{"FIRECAUS"}).
 \item \code{polySizeColTxt}: \code{character(1)}. The column of NBAC fire polygons with the whole fire's size in ha (currently
 \code{"POLY_HA"}).
@@ -77,6 +102,9 @@ design (\code{spreadDesignCols()}), in \code{lower}/\code{upper} and in a ledger
 \item \code{spreadFitCovCentreTxt}: \code{character(1)}. Name of the ledger column that holds the covariate
 centres of a fit made with an intercept (currently \code{"covCentre_spread"}). It is not in
 \code{spreadFitAdditionalColNamesTxt}: a fit without an intercept writes no such column.
+\item \code{spreadFitClimateCurveParsTxt}: \code{character(1)}. Name of the ledger column that holds the centre \code{k} and scale \code{s} of each climate
+curve term of a fit made with \code{spreadClimateCurve} (currently \code{"climateCurvePars_spread"}; \code{\link[=climateCurvePars]{climateCurvePars()}}).
+A fit without curve terms writes no such column.
 \item \code{spreadLinkTxt}, \code{spreadFitClimateRefTxt}, \code{spreadFitPowerLawGammaTxt}, \code{spreadFitPowerLawShapeTxt}: \code{character(1)} each. Names of the
 ledger columns a fit made with a non-default \code{spreadLink} writes: \code{"spreadLink"} (holding
 \code{"climateOutside"} or \code{"powerLaw"}), \code{"climateRef_spread"} (the fit's climate reference from
@@ -84,12 +112,27 @@ ledger columns a fit made with a non-default \code{spreadLink} writes: \code{"sp
 \code{"powerLaw"}) and \code{"powerLawShape_spread"} (its \code{shape}, written when not 1; a row without it has shape 1), so prediction applies the same link (\code{\link[=spreadProbFromCovs]{spreadProbFromCovs()}}). A fit with the default
 \code{"ceiling"} link writes none of them; a row without them, every row written before, predicts as it
 always did.
+\item \code{spreadFitLowerAsymptoteTxt}, \code{spreadFitRichardsNuTxt}: \code{character(1)} each. Names of the ledger columns of a fit
+with \code{"powerLawSmooth"} or \code{"richards"}: \code{"lowerAsymptote_spread"} (the link's lower asymptote, both links) and
+\code{"richardsNu_spread"} (\code{nu} of \code{"richards"}). A \code{"powerLawSmooth"} row also has \code{gamma} and \code{shape}, as \code{"powerLaw"}.
+\item \code{spreadRichardsNu}: \code{numeric(1)}. The default \code{nu} of the \code{"richards"} link, 0.5 (\code{fireSense_spreadFit}'s \code{richardsNu}).
+\item \code{spreadLinearLinks}: \code{character}. The links that map the linear predictor \code{x} itself to \code{p} (the year effect is added
+to \code{x}): \code{"powerLaw"}, \code{"powerLawSmooth"} and \code{"richards"}.
+\item \code{spreadPowerLawLinks}, \code{spreadAsymptoteLinks}: \code{character}. The links of \code{spreadLinearLinks} that use the power law's
+\code{gamma} and \code{shape} (and so its calibration, \code{\link[=calibratePowerLaw]{calibratePowerLaw()}}): \code{"powerLaw"} and \code{"powerLawSmooth"}; and those
+that have a lower asymptote \code{lowerAsymptote}: \code{"powerLawSmooth"} and \code{"richards"}.
+\item \code{spreadLinkParNames}: named list, one element per link of \code{spreadLinearLinks}: the names of its parameters, in the
+order of \code{SpaDES.tools::spreadCpp(linkPars =)} (\code{\link[=linearLinkPars]{linearLinkPars()}}).
 \item \code{spreadLinkOptions}: \code{character} vector of the values \code{fireSense_spreadFit}'s \code{spreadLink} can
 take: \code{"ceiling"} (the default: climate inside the logistic, under \code{maxAsymptote}),
-\code{"climateOutside"} and \code{"powerLaw"} (\code{\link[=powerLawLink]{powerLawLink()}}).
+\code{"climateOutside"}, \code{"powerLaw"} (\code{\link[=powerLawLink]{powerLawLink()}}), \code{"powerLawSmooth"} (\code{\link[=powerLawSmoothLink]{powerLawSmoothLink()}}) and
+\code{"richards"} (\code{\link[=richardsLink]{richardsLink()}}).
 \item \code{spreadPowerLawGamma}: \code{numeric(1)}. The default \code{gamma} of the \code{"powerLaw"} link, 1.9, from a percolation
 calibration on a uniform landscape. \code{fireSense_spreadFit} calibrates \code{gamma} on each ELF's own flammable map
 instead (\code{\link[=calibratePowerLaw]{calibratePowerLaw()}}), unless a number is given.
+\item \code{spreadLowerAsymptoteMin}: \code{numeric(1)}. The smallest \code{lowerAsymptote} (\code{\link[=checkLinkParams]{checkLinkParams()}}), 0.001: with 0 the spread
+probability of a cell can be about 1e-9, and a fire under its \code{minSize} retries for about 1 / p generations.
+\item \code{spreadRichardsB}: \code{numeric(1)}. The fixed slope \code{B} of the \code{"richards"} link, \code{1 / spreadPowerLawGamma}.
 \item \code{spreadPowerLawShape}: \code{numeric(1)}. The default \code{shape} of the \code{"powerLaw"} link, 1 (the exponential approach to
 \code{pc}); \code{fireSense_spreadFit}'s \code{powerLawShape}. Fixed, not fitted.
 \item \code{spreadFitPowerLawPc50Txt}, \code{spreadFitPowerLawR2Txt}: \code{character(1)} each. Names of the ledger columns that
@@ -99,10 +142,40 @@ half the fires run away, to compare with the fitted \code{p_c}) and the \code{R2
 \item \code{spreadFitPowerLawPcMarginTxt}: \code{character(1)}. Name of the ledger column that holds the margin added to \code{p50}
 for the upper bound of \code{p_c} (\code{\link[=powerLawPcBounds]{powerLawPcBounds()}}; \code{"powerLawPcMargin_spread"}), so the bounds a fit used can be
 recovered.
+\item \code{spreadFitInSampleSizesTxt}: \code{character(1)}. Name of the ledger column that holds a fit's in-sample fire-size
+validation (\code{"inSampleSizes_spread"}): a list of \code{sizes}, the one-row \code{\link[=scoreFireSizes]{scoreFireSizes()}}, and \code{byYear},
+\code{\link[=scoreFireSizesByYear]{scoreFireSizesByYear()}}; areas are in pixels. A fit without the diagnostics (a cross-validation fold, \code{simulateMembers = 0})
+writes no such column, and a row written before it has none.
+\item \code{spreadFitInteractionScreenTxt}: \code{character(1)}. Name of the ledger column that holds a fit's fuel x climate
+interaction screen of the observed fires (\code{"interactionScreen_spread"}): the list \code{\link[=fuelClimateInteractionScreen]{fuelClimateInteractionScreen()}} returns (it does not fit a spread model with interaction terms). A fit
+without the in-sample simulations (a cross-validation fold, \code{simulateMembers = 0}), or with no climate or
+fuel covariate, writes no such column, and a row written before it has none.
 \item \code{spreadPowerLawPGrid}: \code{numeric}. The spread probabilities \code{\link[=calibratePowerLaw]{calibratePowerLaw()}} simulates by default.
+\item \code{spreadClimateTxt}: \code{character(1)}. Name of the ledger column that holds where a fit put climate
+(\code{"spreadClimate"}): one of \code{spreadClimateOptions}. A row without it (written before it existed) is
+\code{"ceiling"} when it has \code{"climateRef_spread"} and a power-law \code{"spreadLink"}, else \code{"predictor"}.
+\item \code{spreadClimateOptions}: \code{character}. The values of \code{fireSense_spreadFit}'s \code{spreadClimate}: \code{"predictor"}
+(climate in the linear predictor with the fuels), \code{"ceiling"} (climate moves the power-law ceiling,
+\code{\link[=spreadLinkInputs]{spreadLinkInputs()}}) and \code{"activation"} (fuel sets each pixel's ceiling, climate is the linear predictor).
+\item \code{activationInterceptTxt}: \code{character(1)}. Name of the parameter of \code{spreadClimate = "activation"} that is
+the linear predictor at the reference climate (\code{"activationIntercept"}); in \code{lower}/\code{upper} and in a ledger
+row's \code{params} it comes right after the covariate coefficients, before the random-effect sds.
+\item \code{spreadActivationInterceptBounds}: \code{numeric(2)}. Its default bounds, \code{c(-10, 10)}.
+\item \code{spreadFitDudYearShareTxt}: \code{character(1)}. Name of the ledger column of an \code{"activation"} fit with the share of
+years whose draw of the year effect puts every pixel at the floor at the reference climate, one per parameter set
+(\code{\link[=activationDudYearShare]{activationDudYearShare()}}; \code{"dudYearShare_spread"}).
+\item \code{spreadFitPcAtP50Txt}: \code{character(1)}. Name of the ledger column that marks a fit whose \code{maxAsymptote} was fixed at
+p50, not fitted (\code{fireSense_spreadFit}'s \code{powerLawPcAtP50}; \code{"pcAtP50_spread"}), so its value is not read as a
+fitted one at its bound.
+\item \code{spreadFitCovMedianNonZeroTxt}, \code{spreadFitCovSDTxt}: \code{character(1)} each. Names of the ledger columns that hold, for each
+fuel covariate of the fit, the median of its non-zero values and its standard deviation over the fit's pixel-years
+(\code{\link[=spreadCovStats]{spreadCovStats()}}; \code{"covMedianNonZero_spread"}, \code{"covSD_spread"}). Both are on the scale of \code{covCentre_spread}
+(rescaled, before centring). A row written before them has neither, and \code{\link[=spreadFuelEffect]{spreadFuelEffect()}} gives it \code{NA}.
 \item \code{treedWetlandAgbTxt}: \code{character(1)}. Name of the pooled treed-wetland biomass column
 built by \code{fireSenseCovariatesCreate(fuelCovariates = "domSecWetland")} (currently
 \code{"treedWetland_agb"}).
+\item \code{domAgbTxt}, \code{secAgbTxt}: \code{character(1)}. Prefix of the dominant and secondary fuel-class biomass columns
+and spread terms, followed by the fuel class (currently \code{"dom_agb_"} and \code{"sec_agb_"}).
 }
 }
 \usage{

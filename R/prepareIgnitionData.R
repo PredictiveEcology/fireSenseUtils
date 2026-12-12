@@ -1,8 +1,9 @@
 
-#' Prepare and cache lightning rasters from Google Drive sources
+#' Prepare and cache lightning rasters from their public copy
 #'
 #' Lightning data is given by the authors of https://www.tandfonline.com/doi/full/10.1080/07055900.2020.1845117
-#' It is currently not hosted by the authors. We therefore host it on Google Drive. 
+#' With the data author's permission, we host it publicly on Arbutus object storage, so no
+#' Google sign-in is needed.
 #' 
 #' @description
 #' Downloads, reads, aggregates, and caches multiple lightning-related rasters
@@ -10,7 +11,7 @@
 #' `reproducible::prepInputs()`, `terra::aggregate()`, and `reproducible::Cache()`.
 #' The function builds a cache key that combines local processing context
 #' (`rasterToMatch`, `igAggFactor`, and the lightning reader) with the remote
-#' hashes of the Google Drive files, so cached results are invalidated whenever
+#' hashes (ETags) of the hosted files, so cached results are invalidated whenever
 #' either local parameters or upstream files change.
 #'
 #' @param rtm `terra::SpatRaster` or raster-like object used as the target
@@ -24,17 +25,17 @@
 #'   downloaded lightning rasters are stored / cached on disk.
 #'
 #' @details
-#' The function maintains an internal mapping of Google Drive file IDs for
+#' The function maintains an internal mapping of the public URLs of
 #' four lightning products:
 #'
 #' - `lightningDays`
 #' - `lightningDensity`
 #' - `positiveCG`
-#' - `positiveCGdensity`
+#' - `lightningMaxDensity`
 #'
 #' For each product, it:
 #'
-#' 1. Resolves the Drive ID to a human URL, obtains remote metadata (hash),
+#' 1. Obtains the file's remote metadata (hash) with an HTTP HEAD request,
 #' 2. Calls `reproducible::prepInputs()` with a reading function that should
 #'    return a raster aligned to `sim$rasterToMatch`,
 #' 3. Aggregates the raster with `terra::aggregate(fact = P(sim)$igAggFactor)`,
@@ -47,11 +48,11 @@
 #' @return
 #' A named list of aggregated lightning rasters (class `list` of
 #' `terra::SpatRaster`), with names matching:
-#' `c("lightningDays", "lightningDensity", "positiveCG", "positiveCGdensity")`.
+#' `c("lightningDays", "lightningDensity", "positiveCG", "lightningMaxDensity")`.
 #'
 #' @section Caching and reproducibility:
 #' The cache key includes:
-#' - The remote hash of each Google Drive resource (so cloud-side updates bust
+#' - The remote hash of each hosted file (so changes to the hosted file bust
 #'   the cache),
 #' - The local context digest of `rasterToMatch`, `igAggFactor`, and the reader,
 #'   via `.robustDigest`.
@@ -89,18 +90,18 @@
 #' @importFrom terra aggregate
 #' @export
 prepare_LightningData <- function(rtm, igAggFactor, dPath) {
-  lightningUrls <- list(lightningDays = "1jeKJquhVJsesoNk2EPP1QZkttX3Zwp5c",
-                        lightningDensity = "12fnhfKtER-JXkl06M4_yZ3GvpZWtQlIr" ,
-                        positiveCG = "1bn6cQ23tvPicFLHn1tz4Z3AqDzJI4r60",
-                        positiveCGdensity = "1GNixhXj1Ex1jT0tWXfhmxef-dX3ze1a4")
+  base <- paste0("https://object-arbutus.alliancecan.ca/",
+                 "529feda02d404836b0e91b1d360b4df0:predictiveecology/lightning/")
+  lightningUrls <- list(lightningDays = paste0(base, "CGltngdays_1999-2024.txt"),
+                        lightningDensity = paste0(base, "CGflashden_1999-2024.txt"),
+                        positiveCG = paste0(base, "positive_CGflashden_1999-2024.txt"),
+                        lightningMaxDensity = paste0(base, "CGmaxflashden_1999-2024.txt"))
   digCE <- .robustDigest(list(rtm = rtm, 
                               igAggFactor = igAggFactor,
                               rld = fireSenseUtils::readLightningData))
   .getRemoteMetadata <- utils::getFromNamespace("getRemoteMetadata", "reproducible")
-  .googledriveIDtoHumanURL <- utils::getFromNamespace("googledriveIDtoHumanURL", "reproducible")
   digURLs <- Map(url = lightningUrls, function(url)
-    .getRemoteMetadata(url = .googledriveIDtoHumanURL(url),
-                       isGDurl = TRUE)$remoteHash)
+    .getRemoteMetadata(url = url)$remoteHash)
   Map(url = lightningUrls, nam = names(lightningUrls), digURL = digURLs,
                            function(url, nam, digURL) {
                              {
@@ -325,8 +326,8 @@ fuelCovsToCoarse <- function(covs, rasTemplate, fact, static = NULL) {
     static <- fuelCovsStatic(covs$pixelID, rasTemplate, fact, cells = cells)
   if (length(static$noCovs)) {
     noCover <- data.table(pixelID = static$noCovs)
-    indicators <- spreadIndicatorCols(covNames)
-    for (cn in covNames) set(noCover, NULL, cn, if (cn %in% indicators) 0 else logMinB(0))
+    fuel <- spreadFuelCols(covNames)
+    for (cn in covNames) set(noCover, NULL, cn, if (cn %in% fuel) logMinB(0) else 0)
     covs <- rbindlist(list(covs, noCover), use.names = TRUE)
   }
   coarse <- terra::aggregate(SpaDES.tools::rastFromDF(covs, rasTemplate = rasTemplate),
@@ -420,11 +421,7 @@ prepare_FuelCovsCoarseByYear <- function(..., years, dataYear, nonForest_timeSin
                                          firePixelsByYear, cutoffForYoungAge, rasTemplate, fact) {
   covs <- fireSenseCovariatesCreate(..., nonForest_timeSinceDisturbance = nonForest_timeSinceDisturbance,
                                     cutoffForYoungAge = cutoffForYoungAge, youngAge = FALSE)
-  tsd <- data.table(pixelID = seq_len(terra::ncell(nonForest_timeSinceDisturbance)),
-                    tsd = terra::values(nonForest_timeSinceDisturbance, mat = FALSE))
-  covNames <- setdiff(names(covs), "pixelID")
-  fuelCols <- setdiff(covNames, c(grep("^nfLCC_", covNames, value = TRUE), treedWetlandTxt))
-  exclusive <- youngAgeExclusiveCols(covNames, fuelCols)[[youngAgeTxt]]
+  tsd <- tsdTable(nonForest_timeSinceDisturbance)
   static <- fuelCovsStatic(covs$pixelID, rasTemplate, fact)
   yearRasters <- lapply(years, function(yr) {
     covsYr <- copy(covs)
@@ -432,8 +429,7 @@ prepare_FuelCovsCoarseByYear <- function(..., years, dataYear, nonForest_timeSin
                             firePixelsByYear = firePixelsByYear,
                             cutoffForYoungAge = cutoffForYoungAge, pixelID = covsYr$pixelID)
     set(covsYr, NULL, youngAgeTxt, young)
-    whYoung <- which(young == 1L)
-    for (cn in exclusive) set(covsYr, whYoung, cn, if (cn %in% fuelCols) logMinB(0) else 0)
+    clearYoungAge(covsYr)
     fuelCovsToCoarse(covsYr, rasTemplate = rasTemplate, fact = fact, static = static)
   })
   names(yearRasters) <- years
@@ -778,8 +774,8 @@ prepareCovariatesOuter <- function(unscaledData, algorithm, rescaleVars,
 #'   - Attaches centering/scaling attributes under `attr(covariates, "scaleData")`.
 #'
 #' **External references**:
-#'   - Uses `ignitionsTxt` and `escapesTxt` to
-#'     refer to the expected response column names. If these are not available,
+#'   - Uses `ignitionsTxt`, `escapesTxt` and `coreFractionTxt` to
+#'     refer to the response columns and the exposure, none of which is scaled. If these are not available,
 #'     ensure compatible strings are provided (see exported constants below).
 #'
 #' @return A `list` with elements:
@@ -840,7 +836,7 @@ rescaleCovariates <- function(formula, covariates, rescaleVars, modelAlgorithm) 
       # rescalers <- abs(sapply(covariates[, .SD, .SDcols = toRescale], FUN = max))
       message("Variables outside of [0,10] range will be rescaled to [0,10]")
       toRescale <- setdiff(names(covariates),
-                           c("pixelID", ignitionsTxt, escapesTxt, "year", "yearChar"))
+                           c("pixelID", ignitionsTxt, escapesTxt, coreFractionTxt, "year", "yearChar"))
       rescalers <- sapply(covariates[, .SD, .SDcols = toRescale], max)
       needRescale <- sapply(rescalers, FUN = function(x) !SpaDES.tools::inRange(x, 0, 10))
       cols <- names(rescalers)[which(needRescale)]
@@ -849,15 +845,19 @@ rescaleCovariates <- function(formula, covariates, rescaleVars, modelAlgorithm) 
       covariates <- rescaleVarsByMagnitude(covariates, ignitionRescalers)
     } else {
       
-      SDcols <- setdiff(colnames(covariates), c("yearChar", ignitionsTxt, "escapes"))
+      ## the responses and the exposure (`coreFraction`) are not covariates: they are not scaled
+      SDcols <- setdiff(colnames(covariates), c("yearChar", ignitionsTxt, escapesTxt, coreFractionTxt))
       scaledData <- scale(covariates[, ..SDcols])
       origIgnitions <- covariates[[ignitionsTxt]]
-      origEscapes <- covariates[["escapes"]]
+      origEscapes <- covariates[[escapesTxt]]
+      origCoreFraction <- covariates[[coreFractionTxt]]
       centeringData <- attributes(scaledData)
       covariates <- as.data.table(scaledData)
       set(covariates, NULL, ignitionsTxt, origIgnitions)
       if (!is.null(origEscapes))
-        set(covariates, NULL, "escapes", origEscapes)
+        set(covariates, NULL, escapesTxt, origEscapes)
+      if (!is.null(origCoreFraction))
+        set(covariates, NULL, coreFractionTxt, origCoreFraction)
       
       # covariates <- covariates[,
       #                          append(

@@ -91,7 +91,9 @@ deoptimPopulationSize <- function(nParams) {
 #'   If named and including `yearSpreadSD` (which must be last), the per-year random effect (a seasonal departure) of
 #'   [.objfunSpreadFit()] (`fitYearSpreadSD`) is fitted, in the fit and in the re-score. Likewise `fireSpreadSD`, the
 #'   per-fire random effect (`fitFireSpreadSD`; needs `wholeLandscape = TRUE`), which comes just before
-#'   `yearSpreadSD`, or last without it. A fit without `fireSpreadSD` keeps its cache keys.
+#'   `yearSpreadSD`, or last without it. A fit without `fireSpreadSD` keeps its cache keys. With `activationIntercept`
+#'   ([activationInterceptTxt]), right before them and without `maxAsymptote`, the fit is `spreadClimate = "activation"`
+#'   (`fitActivationIntercept` of [.objfunSpreadFit()]); it needs `climateRef` and `powerLawPc50`.
 #'
 #' @param upper Numeric vector. Upper bounds for the parameters being optimized.
 #'   Passed to [DEoptim::DEoptim].
@@ -114,12 +116,20 @@ deoptimPopulationSize <- function(nParams) {
 #'   diagnostics: `NULL` (default) keeps climate under the `maxAsymptote` ceiling, and the call and its cache
 #'   key are what they were; a named numeric ([spreadClimateRef()]) takes climate outside the ceiling
 #'   ([spreadProbFromCovs()]).
-#' @param powerLawGamma The `"powerLaw"` link's `gamma` ([powerLawLink()]), passed to [.objfunSpreadFit()] in the
-#'   fit and the re-score. Used only with `link = "powerLaw"`; with any other link it is left out of the cache
+#' @param powerLawPc50 Passed to [.objfunSpreadFit()] with `climateRef`: `NULL` (default), or the landscape's runaway
+#'   threshold ([calibratePowerLaw()]), which with a power-law `link` puts climate in the ceiling ([spreadLinkInputs()]).
+#'   `NULL` leaves the call and its cache key as they were.
+#' @param pcAtP50 Passed to [.objfunSpreadFit()] like `powerLawPc50`: `TRUE` when `lower` has no `maxAsymptote` because
+#'   p_c is fixed at `powerLawPc50`. `NULL` (default) leaves the call and its cache key as they were.
+#' @param powerLawGamma The `"powerLaw"` and `"powerLawSmooth"` links' `gamma` ([powerLawLink()]), passed to [.objfunSpreadFit()] in the
+#'   fit and the re-score. Used only with those links; with any other link it is left out of the cache
 #'   keys ([powerLawOmitArgs()]) and the re-score's arguments, so they are what they were.
 #' @param powerLawShape The `"powerLaw"` link's curvature exponent `shape` ([powerLawLink()]), fixed, passed like
 #'   `powerLawGamma`. At its default, 1, it is left out of the cache keys and the re-score's arguments, so fits made
 #'   before it existed are found.
+#' @param lowerAsymptote,richardsNu The lower asymptote of the `"powerLawSmooth"` and `"richards"` links and the `nu` of
+#'   `"richards"` ([powerLawSmoothLink()], [richardsLink()]), fixed, passed like `powerLawGamma`. Used only with those links;
+#'   with any other link they are left out of the cache keys and the re-score's arguments ([powerLawOmitArgs()]).
 #'
 #' @param convergence `NULL` (default: `clusters`' options and defaults decide) or a list with any of
 #'   `window`, `minGenerations`, `se`, `sdChange`: when [clusters::DEoptimIterative()] stops a fit
@@ -165,10 +175,17 @@ deoptimPopulationSize <- function(nParams) {
 #' @param simulateMembers Integer. If above 0, that many best members of the re-score simulate the
 #'   observed fires without the size cap ([simulateFireSizes()]), attached as `attr(DE, "fitSims")`
 #'   for [scoreFireSizes()] and [linkSaturation()]. Needs `rescoreReps > 0`.
-#' @param link Passed to [.objfunSpreadFit()] in the fit and the re-score: `NULL` or
-#'   `"logistic3pUpper"`. Needed because DEoptim may hand the objective an unnamed `par`.
+#' @param link Passed to [.objfunSpreadFit()] in the fit and the re-score: `NULL`,
+#'   `"logistic3pUpper"` or one of [spreadLinearLinks]. Needed because DEoptim may hand the objective an unnamed `par`.
 #' @param jumpTries,jumpMeanDist,yearAreaWeight,areaDistWeight Passed to [.objfunSpreadFit()], in the fit
 #'   and the final-population re-score. Off by default (`0`).
+#' @param annualAreaYearWeights Passed to [.objfunSpreadFit()], in the fit and the re-score: `"equal"` (default) or
+#'   `"climate"`, which weights each year of the `crpsWeights$annualArea` term by `abs(z)` of the year's standardised climate,
+#'   rescaled to average 1 (extreme-climate years count more; the term's scale is unchanged on average).
+#'   `"equal"` adds nothing to the fit's cache key.
+#' @param annualClimateCovariate,yearClimateZ Passed to [.objfunSpreadFit()], in the fit and the re-score: the climate covariate
+#'   (default `"CMDsm"`, the ignition year-climate covariate) whose yearly mean gives the year climate `z` of the `"climate"` weights
+#'   and of `crpsWeights$climateSlope`, and `z` itself when the covariate is not in `annualDTx1000` (`NULL`: not given, not in the cache key).
 #' @param crpsWeights,gateRefusal Passed to [.objfunSpreadFit()], in the fit and the final-population re-score:
 #'   the weights of its `tests = "crps"` objective (`NULL`, the default, is [crpsWeightsDefault()]; its `annualArea` weight, 0 by default, adds each year's area burned), and whether
 #'   a year that fails the spread probability gates is scored as refused (`"minLik"`, default) or simulated
@@ -259,6 +276,9 @@ runDEoptim <- function(landscape,
                        yearAreaWeight = 0,
                        areaDistWeight = 0,
                        crpsWeights = NULL,
+                       annualAreaYearWeights = "equal",
+                       annualClimateCovariate = "CMDsm",
+                       yearClimateZ = NULL,
                        gateRefusal = "minLik",
                        penaliseRunaways = TRUE,
                        runawayEdgeFrac = fireSenseRunawayEdgeFrac,
@@ -270,8 +290,12 @@ runDEoptim <- function(landscape,
                        covCentre = NULL,
                        convergence = NULL,
                        climateRef = NULL,
+                       powerLawPc50 = NULL,
+                       pcAtP50 = NULL,
                        powerLawGamma = spreadPowerLawGamma,
                        powerLawShape = spreadPowerLawShape,
+                       lowerAsymptote = spreadProbFloor,
+                       richardsNu = spreadRichardsNu,
                        wholeLandscape = FALSE) {
   checkObjectiveTests(tests)
   wholeLandscape <- checkWholeLandscape(wholeLandscape, penaliseRunaways, link)
@@ -337,9 +361,11 @@ runDEoptim <- function(landscape,
   ## name the parameters from `lower`. termsInDEoptim() called every non-formula parameter a "logit"
   ## term, so yearSpreadSD was reported as a third logistic parameter.
   covTerms <- spreadDesignCols(formulaToFit) # includes the intercept, if the formula has one
-  logisticTerms <- setdiff(names(lower), c(covTerms, spreadRandomEffectTxt))
-  message("Fitting ", length(lower), " parameters: logistic: ", paste(logisticTerms, collapse = ", "),
+  logisticTerms <- setdiff(names(lower), c(covTerms, spreadRandomEffectTxt, activationInterceptTxt))
+  message("Fitting ", length(lower), " parameters: logistic: ",
+          if (length(logisticTerms)) paste(logisticTerms, collapse = ", ") else "none (maxAsymptote fixed at powerLawPc50)",
           "; covariates: ", paste(covTerms, collapse = ", "),
+          if (activationInterceptTxt %in% names(lower)) paste0("; activation: ", activationInterceptTxt),
           if (fireSpreadSDTxt %in% names(lower)) paste0("; fire effect: ", fireSpreadSDTxt),
           if (yearSpreadSDTxt %in% names(lower)) paste0("; year effect: ", yearSpreadSDTxt))
   ## the random effects are fitted when the bounds include them; DEoptim passes `par` unnamed, so the objective is
@@ -347,6 +373,7 @@ runDEoptim <- function(landscape,
   reArgs <- spreadRandomEffectArgs(lower, wholeLandscape)
   fitYearSpreadSD <- reArgs$fitYearSpreadSD
   fitFireSpreadSDArg <- reArgs$fitFireSpreadSD
+  fitActivationInterceptArg <- reArgs$fitActivationIntercept # NULL without it: the call and its key are what they were
 
   ## clusterSetup() digested the objects it shipped once; the fit, its re-score, profile and simulated members
   ## all run the objective on them
@@ -368,8 +395,12 @@ runDEoptim <- function(landscape,
       covMinMax = covMinMax,
       covCentre = covCentre,
       climateRef = climateRef,
+      powerLawPc50 = powerLawPc50,
+      pcAtP50 = pcAtP50,
       powerLawGamma = powerLawGamma,
       powerLawShape = powerLawShape,
+      lowerAsymptote = lowerAsymptote,
+      richardsNu = richardsNu,
       tests = tests,
       figurePath = visualizeDEoptim,
       maxFireSpread = maxFireSpread,
@@ -390,12 +421,16 @@ runDEoptim <- function(landscape,
       link = link,
       fitYearSpreadSD = fitYearSpreadSD,
       fitFireSpreadSD = fitFireSpreadSDArg,
+      fitActivationIntercept = fitActivationInterceptArg,
       escapeSizeHa = escapeSizeHa,
       jumpTries = jumpTries,
       jumpMeanDist = jumpMeanDist,
       yearAreaWeight = yearAreaWeight,
       areaDistWeight = areaDistWeight,
       crpsWeights = crpsWeights,
+      annualAreaYearWeights = annualAreaYearWeights,
+      annualClimateCovariate = annualClimateCovariate,
+      yearClimateZ = yearClimateZ,
       gateRefusal = gateRefusal,
       penaliseRunaways = penaliseRunaways,
       runawayEdgeFrac = runawayEdgeFrac,
@@ -410,9 +445,11 @@ runDEoptim <- function(landscape,
     ## how often progress figures are drawn, and where the progress file goes, do not change the fit
     omitArgs = c(".verbose", "plotEvery", "progressFile", powerLawOmitArgs(link, powerLawShape),
                  if (identical(gateRefusal, "minLik")) "gateRefusal",
-                 omitNullArgs(crpsWeights = crpsWeights, covCentre = covCentre, runawayBufferMultiple = runawayBufferMultiple,
-                              convergence = convergence, climateRef = climateRef, wholeLandscape = wholeLandscapeArg,
-                              fitFireSpreadSD = fitFireSpreadSDArg)),
+                 if (identical(annualAreaYearWeights, "equal")) c("annualAreaYearWeights", "annualClimateCovariate"),
+                 omitNullArgs(crpsWeights = crpsWeights, yearClimateZ = yearClimateZ, covCentre = covCentre, runawayBufferMultiple = runawayBufferMultiple,
+                              convergence = convergence, climateRef = climateRef, powerLawPc50 = powerLawPc50, wholeLandscape = wholeLandscapeArg,
+                              fitFireSpreadSD = fitFireSpreadSDArg, fitActivationIntercept = fitActivationInterceptArg,
+                              pcAtP50 = pcAtP50)),
     ## The data the objective runs on reaches the workers through clusterSetup(objsNeeded), not as an
     ## argument above, so it is not in this key by itself: two held-out folds of one ELF shared their
     ## whole fit (2026-09-29). clusterSetup() digested those objects once; use that digest.
@@ -442,13 +479,20 @@ runDEoptim <- function(landscape,
   ## NULL adds nothing, so the cached re-score keeps its key
   rescoreArgs$covCentre <- covCentre
   rescoreArgs$climateRef <- climateRef
-  if (identical(link, "powerLaw")) rescoreArgs$powerLawGamma <- powerLawGamma
-  if (!"powerLawShape" %in% powerLawOmitArgs(link, powerLawShape)) rescoreArgs$powerLawShape <- powerLawShape
+  rescoreArgs$powerLawPc50 <- powerLawPc50
+  rescoreArgs$pcAtP50 <- pcAtP50
+  omitted <- powerLawOmitArgs(link, powerLawShape)
+  for (nm in setdiff(c("powerLawGamma", "powerLawShape", "lowerAsymptote", "richardsNu"), omitted))
+    rescoreArgs[[nm]] <- get(nm)
   rescoreArgs$runawayBufferMultiple <- runawayBufferMultiple
   rescoreArgs$crpsWeights <- crpsWeights
   rescoreArgs$wholeLandscape <- wholeLandscapeArg
   rescoreArgs$fitFireSpreadSD <- fitFireSpreadSDArg
+  rescoreArgs$fitActivationIntercept <- fitActivationInterceptArg
   if (!identical(gateRefusal, "minLik")) rescoreArgs$gateRefusal <- gateRefusal
+  if (!identical(annualAreaYearWeights, "equal")) rescoreArgs$annualAreaYearWeights <- annualAreaYearWeights
+  rescoreArgs$annualClimateCovariate <- annualClimateCovariate
+  rescoreArgs$yearClimateZ <- yearClimateZ
   if (isTRUE(rescoreReps > 0) && !is.null(finalPop)) {
     colnames(finalPop) <- names(lower)
     attr(DE, "finalRescore") <- Cache(

@@ -36,8 +36,11 @@
   adWeight = "auto",
   link = NULL,
   climateRef = NULL,
+  powerLawPc50 = NULL,
   powerLawGamma = spreadPowerLawGamma,
   powerLawShape = spreadPowerLawShape,
+  lowerAsymptote = spreadProbFloor,
+  richardsNu = spreadRichardsNu,
   returnSims = FALSE,
   returnBurned = FALSE,
   penaliseRunaways = TRUE,
@@ -47,8 +50,13 @@
   runawayBufferMultiple = NULL,
   fitYearSpreadSD = NULL,
   fitFireSpreadSD = NULL,
+  fitActivationIntercept = NULL,
+  pcAtP50 = NULL,
   verbose = 2,
   crpsWeights = NULL,
+  annualAreaYearWeights = c("equal", "climate"),
+  annualClimateCovariate = "CMDsm",
+  yearClimateZ = NULL,
   gateRefusal = c("minLik", "simulate"),
   wholeLandscape = FALSE,
   ...
@@ -57,7 +65,8 @@
 \arguments{
 \item{par}{parameters: the logistic parameters (\code{maxAsymptote} first, then \code{upperTail1} if the link has
 one; without \code{hillSlope1} and \code{inflectionPoint1}, which are fixed at 1 -- see \code{fixLogisticPars()}), then the covariate coefficients (the intercept's first, when
-the formula has one -- see \code{\link[=spreadDesignCols]{spreadDesignCols()}}), and optionally
+the formula has one -- see \code{\link[=spreadDesignCols]{spreadDesignCols()}}), then \code{activationIntercept} with \code{fitActivationIntercept} (which has no
+\code{maxAsymptote}), and optionally
 \code{fireSpreadSD} (see \code{fitFireSpreadSD}) and \code{yearSpreadSD} last (see \code{fitYearSpreadSD}), in that order.}
 
 \item{landscape}{A \code{SpatRaster} with extent, resolution, and projection (crs) used for
@@ -183,7 +192,8 @@ values forgive a missed fire more.}
 
 \item{link}{Passed to \code{\link[=logisticAll]{logisticAll()}}: \code{NULL} for the form implied by the logistic parameters, or
 \code{"logistic3pUpper"} for the 3-parameter logistic with Stukel's upper tail, whose fourth logistic
-parameter is \code{upperTail1}, or \code{"powerLaw"} for \code{\link[=powerLawLink]{powerLawLink()}}: \code{maxAsymptote} is then \code{p_c}, fitted, and
+parameter is \code{upperTail1}, or \code{"powerLaw"}, \code{"powerLawSmooth"} or \code{"richards"} for \code{\link[=powerLawLink]{powerLawLink()}},
+\code{\link[=powerLawSmoothLink]{powerLawSmoothLink()}} or \code{\link[=richardsLink]{richardsLink()}}: \code{maxAsymptote} is then \code{p_c}, fitted, and
 the year effect (\code{fitYearSpreadSD}) is added to the linear predictor \code{x}, not to the logit of \code{p}, so a year
 cannot take \code{p} past \code{p_c}. Pass it explicitly when fitting: \code{par} may arrive unnamed.}
 
@@ -193,13 +203,24 @@ outside the ceiling, \code{p = plogis(qlogis(p0) + beta_clim * (climate - climat
 logistic of the other covariates; see \code{\link[=spreadProbFromCovs]{spreadProbFromCovs()}}, which computes both links. The year
 effect (\code{fitYearSpreadSD}) is added on the same logit, after climate. The gates
 (\code{\link[=spreadProbGateTest]{spreadProbGateTest()}}) and the saturation summary are then applied to \code{p0}, the spread probability
-at the reference climate, not to \code{p}.}
+at the reference climate, not to \code{p}. With a power-law \code{link} and \code{powerLawPc50}, climate is in the ceiling
+instead: it moves \code{pc} toward \code{powerLawPc50}, never past it (\code{\link[=spreadLinkInputs]{spreadLinkInputs()}}).}
 
-\item{powerLawGamma}{The \code{"powerLaw"} link's \code{gamma} (\code{\link[=powerLawLink]{powerLawLink()}}), fixed, not fitted; used only with
-\code{link = "powerLaw"}.}
+\item{powerLawPc50}{\code{NULL} (default), or the landscape's runaway threshold (\code{\link[=calibratePowerLaw]{calibratePowerLaw()}}). With \code{climateRef} and
+a power-law link it puts climate in the ceiling; needed then. The year effect and the per-fire effect stay on the
+fuel linear predictor. Without \code{climateRef} it is used only as the fixed \code{maxAsymptote} of \code{pcAtP50}.}
 
-\item{powerLawShape}{The \code{"powerLaw"} link's curvature exponent \code{shape} (\code{\link[=powerLawLink]{powerLawLink()}}), fixed, not fitted;
-used only with \code{link = "powerLaw"}. Default 1.}
+\item{powerLawGamma}{The \code{"powerLaw"} and \code{"powerLawSmooth"} links' \code{gamma} (\code{\link[=powerLawLink]{powerLawLink()}}), fixed, not fitted; used only with
+those links.}
+
+\item{powerLawShape}{The \code{"powerLaw"} and \code{"powerLawSmooth"} links' curvature exponent \code{shape} (\code{\link[=powerLawLink]{powerLawLink()}}), fixed, not fitted;
+used only with those links. Default 1.}
+
+\item{lowerAsymptote}{The lower asymptote \code{L} of the \code{"powerLawSmooth"} and \code{"richards"} links (\code{\link[=powerLawSmoothLink]{powerLawSmoothLink()}},
+\code{\link[=richardsLink]{richardsLink()}}), fixed, not fitted, \verb{spreadLowerAsymptoteMin <= L <= spreadProbFloor} (\code{\link[=checkLinkParams]{checkLinkParams()}}); default \link{spreadProbFloor}. The spread-probability
+gates use it as their lower bound with those links (\code{\link[=spreadLinkLower]{spreadLinkLower()}}).}
+
+\item{richardsNu}{The \code{"richards"} link's \code{nu}, fixed, not fitted; default \link{spreadRichardsNu}.}
 
 \item{returnSims}{If \code{TRUE}, return the simulated fires instead of the objective value: a
 \code{data.table} with one row per fire year x fire x replicate -- \code{yr}, \code{rep}, \code{initialLocus}, \code{ids},
@@ -251,12 +272,37 @@ the year's draw), so fires of one year can differ in how readily they spread. On
 the objective is exactly the one without it. \code{NULL} (default): \code{TRUE} when \code{par} is named and includes
 \code{fireSpreadSD}. DEoptim passes \code{par} unnamed, so \code{runDEoptim()} sets it explicitly.}
 
+\item{fitActivationIntercept}{If \code{TRUE}, \code{spreadClimate = "activation"} (\code{\link[=spreadLinkInputs]{spreadLinkInputs()}}): the element of \code{par}
+right before the random-effect sds is \code{activationIntercept} (\link{activationInterceptTxt}), the linear predictor at the
+reference climate, and \code{maxAsymptote} is not in \code{par} (it is \code{powerLawPc50}, \code{\link[=splitSpreadPar]{splitSpreadPar()}}). Fuel then sets each
+pixel's ceiling and climate, with the year and fire effects, is the linear predictor; the gates and the saturation
+summary look at \code{p}. Needs \code{climateRef}, \code{powerLawPc50} and \code{link = "powerLawSmooth"} with
+\code{lowerAsymptote = lowerSpreadProb}. \code{NULL} (default): \code{TRUE} when \code{par} is named and has \code{activationIntercept}.
+DEoptim passes \code{par} unnamed, so \code{runDEoptim()} sets it explicitly (\code{\link[=spreadRandomEffectArgs]{spreadRandomEffectArgs()}}).}
+
+\item{pcAtP50}{\code{NULL} (default) or \code{TRUE}: \code{maxAsymptote} (p_c of a power-law \code{link}) is not fitted and not in
+\code{par}; it is \code{powerLawPc50} (\code{fireSense_spreadFit}'s \code{powerLawPcAtP50}, \code{\link[=splitSpreadPar]{splitSpreadPar()}}). A named \code{par} that has
+\code{maxAsymptote} (a ledger row's) keeps it. The activation (\code{fitActivationIntercept}) implies it.}
+
 \item{verbose}{If >= 2, then this will show more information about \code{spreadProb} fitting.}
 
 \item{crpsWeights}{Named list of the multipliers of the \code{"crps"} test's terms, \code{fire}, \code{adTest}, \code{areaDist},
-\code{totalArea}, \code{top10}, \code{annualArea} and \code{topShare} (the last two 0: left out); names left out take the values of \code{\link[=crpsWeightsDefault]{crpsWeightsDefault()}} (set by the 2026-10-28
+\code{totalArea}, \code{top10}, \code{annualArea} and \code{topShare} and \code{climateSlope} (the last three 0: left out; \code{climateSlope} is \code{\link[=crpsClimateSlope]{crpsClimateSlope()}}, the CRPS of the slope of log annual area on the year's climate, \code{\link[=spreadYearClimate]{spreadYearClimate()}}); names left out take the values of \code{\link[=crpsWeightsDefault]{crpsWeightsDefault()}} (set by the 2026-10-28
 profile on ELFs 6.6.2, 14.3 and 11.3, "W3": 1, 0.34, 2.6, 164 and 16.5). \code{NULL} is all defaults. Not used
 without \code{"crps"} in \code{tests}.}
+
+\item{annualAreaYearWeights}{How the years of the \code{"crps"} annual-area term (\code{crpsWeights$annualArea}) are
+weighted: \code{"equal"} (default) or \code{"climate"}, each year's score times \code{abs(z)} of its standardised climate
+(floor 0.25, rescaled to average 1; \code{\link[=annualYearWeights]{annualYearWeights()}}), so years with extreme climate count more and the
+term's scale is unchanged on average. \code{z} is \code{yearClimateZ}, else \code{\link[=spreadYearClimate]{spreadYearClimate()}} of \code{annualDTx1000} and
+\code{annualClimateCovariate}.}
+
+\item{annualClimateCovariate}{The climate covariate whose yearly mean gives \code{z}, the one the ignition year-climate term
+and the hindcast validation use (default \code{"CMDsm"}); a column of \code{annualDTx1000}. If it is not there, give \code{yearClimateZ}.}
+
+\item{yearClimateZ}{\code{NULL} (default), or a named numeric (by fit year) of the standardised year climate, from another source
+than \code{annualDTx1000} (the ignition fit's covariates: \code{\link[=spreadYearClimate]{spreadYearClimate()}} \verb{covariates =}); used instead of \code{annualClimateCovariate},
+standardised again over the fit years.}
 
 \item{gateRefusal}{What a year that fails \code{\link[=spreadProbGateTest]{spreadProbGateTest()}} gets. \code{"minLik"} (default): it is not
 simulated and scores as if every fire stayed one pixel (\code{"crps"}), or the \code{minLik} floor (the
@@ -267,9 +313,10 @@ refused for its spread probabilities alone.}
 \item{wholeLandscape}{\code{FALSE} (default), or \code{TRUE}: every fire spreads on all the pixels of \code{annualDTx1000}
 (the whole landscape's tables) with no buffer edge, so no fire is cut and every term scores the size it
 burned unbounded. The linear predictor is computed once per year and the spread probability only for the
-cells a fire reaches (\code{SpaDES.tools::spreadCpp(link = "powerLaw")}, the doubles of \code{\link[=powerLawLink]{powerLawLink()}}), with
+cells a fire reaches (\code{SpaDES.tools::spreadCpp(link = )}, the doubles of \code{\link[=powerLawLink]{powerLawLink()}}, \code{\link[=powerLawSmoothLink]{powerLawSmoothLink()}} or
+\code{\link[=richardsLink]{richardsLink()}}), with
 no landscape-length vector per replicate, so a fit costs about what a buffered fit does. Needs
-\code{link = "powerLaw"}; not with \code{penaliseRunaways = TRUE}, which stops fires at the buffer edge (both an
+\code{link} one of \link{spreadLinearLinks}; not with \code{penaliseRunaways = TRUE}, which stops fires at the buffer edge (both an
 error). \code{FALSE} changes nothing.}
 
 \item{...}{This is not used here, but allows for extraneous arguments to not break this function.

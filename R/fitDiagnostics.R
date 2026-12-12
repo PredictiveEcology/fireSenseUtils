@@ -71,11 +71,7 @@ simulateFireSizes <- function(pop, fn = .objfunSpreadFit, fnArgs = list(), cl = 
   pop <- as.matrix(pop)
   fnArgs <- utils::modifyList(fnArgs, list(returnSims = TRUE, lanscape1stQuantileThresh = Inf))
   jobList <- lapply(seq_len(NROW(pop)), function(i) list(par = pop[i, ], seed = as.integer(seed)))
-  sims <- if (is.null(cl)) {
-    lapply(jobList, .rescoreJob, fn = fn, fnArgs = fnArgs)
-  } else {
-    parallel::clusterApplyLB(cl, jobList, .rescoreJob, fn = fn, fnArgs = fnArgs)
-  }
+  sims <- .runJobs(jobList, fn, fnArgs, cl)
   pSum <- lapply(sims, attr, "spreadProb")
   out <- data.table::rbindlist(lapply(seq_along(sims), function(i)
     data.table::data.table(member = i, sims[[i]])), use.names = TRUE)
@@ -109,16 +105,13 @@ scoreFireSizes <- function(sims, probs = c(0.01, 0.10, 0.25, 0.50, 0.75, 0.90, 0
   nNo <- data.table::uniqueN(d[is.na(sim), list(member, yr)])
   d <- d[!is.na(sim)]
   sp <- function(x, y) stats::cor(x, y, method = "spearman")
-  fire <- d[, list(obs = size[1], sim = mean(sim)), by = c("yr", "ids")]
-  yrRep <- d[, list(area = sum(sim)), by = c("yr", "member", "rep")]
+  fire <- perFireSizes(d)
   top10 <- function(x) sum(utils::head(sort(x, decreasing = TRUE), 10))
   run <- d[, {
     obs <- size[!duplicated(data.table::data.table(yr, ids))] # each fire once
     list(area = sum(sim) / sum(obs), top10 = top10(sim) / top10(obs))
   }, by = c("member", "rep")]
-  yr <- merge(fire[, list(obs = sum(obs)), by = "yr"],
-              yrRep[, list(sim = mean(area), lo = stats::quantile(area, 0.05),
-                           hi = stats::quantile(area, 0.95)), by = "yr"], by = "yr")
+  yr <- yearAreas(d, fire, mean, c(0.05, 0.95))
   out <- data.table::data.table(
     years = nrow(yr), fires = nrow(fire), memberYearsNotSimulated = nNo,
     fireBias = mean(log10(fire$sim / fire$obs)), fireRMSE = sqrt(mean(log10(fire$sim / fire$obs)^2)),
@@ -139,6 +132,37 @@ scoreFireSizes <- function(sims, probs = c(0.01, 0.10, 0.25, 0.50, 0.75, 0.90, 0
   out[, (paste0("qObs_", qn)) := as.list(stats::quantile(fire$obs, probs, names = FALSE))]
   out[, (paste0("qSim_", qn)) := as.list(stats::quantile(d$sim, probs, names = FALSE))]
   out[]
+}
+
+#' @return `scoreFireSizesByYear()`: a `data.table`, one row per year with a simulation: `yr`, `obs` (the
+#'   observed area burned, in pixels), `simMedian` and the 2.5% and 97.5% quantiles `simLo` and `simHi` of the
+#'   simulated area over runs (a run being one `member` x `rep`), to report annual-area bias and skill.
+#' @export
+#' @rdname fitDiagnostics
+scoreFireSizesByYear <- function(sims) {
+  d <- data.table::as.data.table(sims)
+  d <- d[!is.na(sim)]
+  fire <- perFireSizes(d)
+  yr <- yearAreas(d, fire, stats::median, c(0.025, 0.975))
+  data.table::setnames(yr, c("sim", "lo", "hi"), c("simMedian", "simLo", "simHi"))
+  yr[]
+}
+
+## One row per fire (`yr`, `ids`): its observed size `obs`, its simulated size `sim` as `center` of the runs, and its
+## `initialLocus` when `d` has one. `d` has no NA `sim`. The per-fire table of scoreFireSizes(),
+## scoreFireSizesByYear() and fuelClimateFires().
+perFireSizes <- function(d, center = mean) {
+  d[, c(list(obs = size[1], sim = center(sim)), lapply(.SD, `[`, 1L)), by = c("yr", "ids"),
+    .SDcols = intersect("initialLocus", names(d))]
+}
+
+## Per year: the observed area (each fire once, from `fire`) and the simulated area of a run (member x rep):
+## its `center` and `probs` quantiles over runs. `d` has no NA `sim`.
+yearAreas <- function(d, fire, center, probs) {
+  yrRep <- d[, list(area = sum(sim)), by = c("yr", "member", "rep")]
+  merge(fire[, list(obs = sum(obs)), by = "yr"],
+        yrRep[, list(sim = center(area), lo = stats::quantile(area, probs[1], names = FALSE),
+                     hi = stats::quantile(area, probs[2], names = FALSE)), by = "yr"], by = "yr")
 }
 
 #' @param probsP Quantiles of spread probability to report.
@@ -198,6 +222,10 @@ coefIdentifiability <- function(pop, lower, upper, zMin = 1) {
 #' @param reps Evaluations of each profile point.
 #' @param coefs The coefficients to profile; all covariate coefficients by default.
 #' @param probsPop Population quantiles to evaluate each coefficient at, besides 0.
+#' @param at `NULL`, or a named list of the values to evaluate coefficients at, e.g. `list(agb_pine = -20:20)`.
+#'   A coefficient named in it is evaluated at exactly those values, instead of at 0 and the population
+#'   quantiles, so a profile can go past the bounds the population was drawn in. `pop` is not used for those
+#'   coefficients, and may be `NULL` when every coefficient in `coefs` is in `at`.
 #'
 #' @return `profileCoefficients()`: a `data.table`, one row per coefficient x profile point: `coef`,
 #'   `at` (its value there; `isZero` marks the drop test), `mean` of the objective over `reps`, and
@@ -208,13 +236,18 @@ coefIdentifiability <- function(pop, lower, upper, zMin = 1) {
 #' @rdname fitDiagnostics
 profileCoefficients <- function(best, pop, fn = .objfunSpreadFit, reps = 10L, cl = NULL, seed = 1L,
                                 fnArgs = list(), coefs = covariateCoefs(names(best)),
-                                probsPop = c(0.05, 0.25, 0.50, 0.75, 0.95)) {
-  pop <- as.matrix(pop)
+                                probsPop = c(0.05, 0.25, 0.50, 0.75, 0.95), at = NULL) {
+  if (!all(names(at) %in% coefs))
+    stop("profileCoefficients(): `at` names coefficients not in `coefs`: ",
+         paste(setdiff(names(at), coefs), collapse = ", "))
+  if (!is.null(pop)) pop <- as.matrix(pop)
   pts <- data.table::rbindlist(c(
     list(data.table::data.table(coef = "", at = NA_real_, isZero = FALSE)),
-    lapply(coefs, function(cn) data.table::data.table(
-      coef = cn, at = c(0, stats::quantile(pop[, cn], probsPop, names = FALSE)),
-      isZero = c(TRUE, rep(FALSE, length(probsPop)))))))
+    lapply(coefs, function(cn) {
+      given <- cn %in% names(at)
+      v <- if (given) as.numeric(at[[cn]]) else c(0, stats::quantile(pop[, cn], probsPop, names = FALSE))
+      data.table::data.table(coef = cn, at = v, isZero = if (given) v == 0 else c(TRUE, rep(FALSE, length(probsPop))))
+    })))
   jobs <- data.table::CJ(point = seq_len(nrow(pts)), rep = seq_len(reps))
   jobList <- lapply(seq_len(nrow(jobs)), function(i) {
     par <- best
@@ -222,11 +255,7 @@ profileCoefficients <- function(best, pop, fn = .objfunSpreadFit, reps = 10L, cl
     if (nzchar(pt$coef)) par[[pt$coef]] <- pt$at
     list(par = par, seed = as.integer(seed) + jobs$rep[i])
   })
-  vals <- if (is.null(cl)) {
-    lapply(jobList, .rescoreJob, fn = fn, fnArgs = fnArgs)
-  } else {
-    parallel::clusterApplyLB(cl, jobList, .rescoreJob, fn = fn, fnArgs = fnArgs)
-  }
+  vals <- .runJobs(jobList, fn, fnArgs, cl)
   jobs[, value := as.numeric(unlist(vals))]
   ref <- jobs[point == 1L, list(rep, refValue = value)]
   jobs <- ref[jobs, on = "rep"]

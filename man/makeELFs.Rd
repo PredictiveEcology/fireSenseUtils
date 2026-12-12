@@ -33,14 +33,15 @@ plotELFs(
   metricTitle = NULL,
   metricRange = NULL,
   plotFires = NULL,
+  whichLabel = "selected",
   ...
 )
 }
 \arguments{
 \item{x}{A polygon layer (\code{SpatVector} or \code{sf}) or gridded layer (\code{SpatRaster})
-that maps the entire area of interest for the ELFs. If missing, it will try to use
-\code{scfmutils::prepInputsFireRegimePolys(type = "FRU")} if \code{scfmutils} is installed.
-Currently, only options with a column called \code{FRU} will work.}
+that maps the entire area of interest for the ELFs; it only sets which cells are land, the ELFs
+themselves are (sub-)ecoprovinces. If missing, the national template the fireSense modules use,
+\code{\link[=ELFtemplateRaster]{ELFtemplateRaster()}}\code{(destinationPath)}. A polygon layer needs a column called \code{FRU}.}
 
 \item{desiredBuffer}{The distance in \code{m} that the buffers should be. Default is \code{20000}.}
 
@@ -99,7 +100,9 @@ without a value keep theirs.}
 
 \item{metricCol, metricTitle, metricRange}{The colours (a vector, as \code{col} of \code{\link[terra:plot]{terra::plot()}}), the legend title
 and the value range (two numbers, e.g. \code{c(0, 100)}, fixing the colour scale) of \code{metric}. \code{NULL} (default)
-takes terra's colours, \code{metric} as the title and the range of the values. With \code{plotFires}, the colours
+takes terra's colours, \code{metric} as the title and the range of the values. A \code{Date} or \code{POSIXct} \code{metric} is drawn
+by its day, from red (oldest) to green (newest) unless \code{metricCol} says otherwise, and the colour bar is labelled
+with dates. With \code{plotFires}, the colours
 and title left \code{NULL} are the green-to-red ramp and the name of the rate.}
 
 \item{plotFires}{\code{NULL} (default), \code{"number"}, \code{"density"}, \code{"area"} or \code{"proportion"}: fill the cores with
@@ -108,6 +111,8 @@ area burned per year (ha), or the mean proportion of the core burned per year, o
 \code{\link[=ELFfireRates]{ELFfireRates()}}, on a
 green (less) to red (more) ramp. Arctic and Prairie grassland ELFs, which are not counted, keep their
 fill. Not with \code{metrics}.}
+
+\item{whichLabel}{The legend entry of the \code{which} fill.}
 
 \item{...}{Passed to \code{\link[=fewFireELFs]{fewFireELFs()}} when \code{plan} is \code{NULL}, e.g. \code{pixelAreaHa} (default 5.76) or
 \code{fireYears} (default \code{\link[=defaultFireYears]{defaultFireYears()}}).}

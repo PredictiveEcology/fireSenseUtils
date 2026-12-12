@@ -20,7 +20,8 @@ utils::globalVariables(c(
 #'
 #' @param par parameters: the logistic parameters (`maxAsymptote` first, then `upperTail1` if the link has
 #'   one; without `hillSlope1` and `inflectionPoint1`, which are fixed at 1 -- see `fixLogisticPars()`), then the covariate coefficients (the intercept's first, when
-#'   the formula has one -- see [spreadDesignCols()]), and optionally
+#'   the formula has one -- see [spreadDesignCols()]), then `activationIntercept` with `fitActivationIntercept` (which has no
+#'   `maxAsymptote`), and optionally
 #'   `fireSpreadSD` (see `fitFireSpreadSD`) and `yearSpreadSD` last (see `fitYearSpreadSD`), in that order.
 #'
 #' @param landscape A `SpatRaster` with extent, resolution, and projection (crs) used for
@@ -101,9 +102,21 @@ utils::globalVariables(c(
 #' @param Nreps Integer. The number of replicates, per ignition, to run.
 #'
 #' @param crpsWeights Named list of the multipliers of the `"crps"` test's terms, `fire`, `adTest`, `areaDist`,
-#'   `totalArea`, `top10`, `annualArea` and `topShare` (the last two 0: left out); names left out take the values of [crpsWeightsDefault()] (set by the 2026-10-28
+#'   `totalArea`, `top10`, `annualArea` and `topShare` and `climateSlope` (the last three 0: left out; `climateSlope` is [crpsClimateSlope()], the CRPS of the slope of log annual area on the year's climate, [spreadYearClimate()]); names left out take the values of [crpsWeightsDefault()] (set by the 2026-10-28
 #'   profile on ELFs 6.6.2, 14.3 and 11.3, "W3": 1, 0.34, 2.6, 164 and 16.5). `NULL` is all defaults. Not used
 #'   without `"crps"` in `tests`.
+#'
+#' @param annualAreaYearWeights How the years of the `"crps"` annual-area term (`crpsWeights$annualArea`) are
+#'   weighted: `"equal"` (default) or `"climate"`, each year's score times `abs(z)` of its standardised climate
+#'   (floor 0.25, rescaled to average 1; [annualYearWeights()]), so years with extreme climate count more and the
+#'   term's scale is unchanged on average. `z` is `yearClimateZ`, else [spreadYearClimate()] of `annualDTx1000` and
+#'   `annualClimateCovariate`.
+#'
+#' @param annualClimateCovariate The climate covariate whose yearly mean gives `z`, the one the ignition year-climate term
+#'   and the hindcast validation use (default `"CMDsm"`); a column of `annualDTx1000`. If it is not there, give `yearClimateZ`.
+#' @param yearClimateZ `NULL` (default), or a named numeric (by fit year) of the standardised year climate, from another source
+#'   than `annualDTx1000` (the ignition fit's covariates: [spreadYearClimate()] `covariates =`); used instead of `annualClimateCovariate`,
+#'   standardised again over the fit years.
 #'
 #' @param gateRefusal What a year that fails [spreadProbGateTest()] gets. `"minLik"` (default): it is not
 #'   simulated and scores as if every fire stayed one pixel (`"crps"`), or the `minLik` floor (the
@@ -150,20 +163,39 @@ utils::globalVariables(c(
 #'
 #' @param link Passed to [logisticAll()]: `NULL` for the form implied by the logistic parameters, or
 #'   `"logistic3pUpper"` for the 3-parameter logistic with Stukel's upper tail, whose fourth logistic
-#'   parameter is `upperTail1`, or `"powerLaw"` for [powerLawLink()]: `maxAsymptote` is then `p_c`, fitted, and
+#'   parameter is `upperTail1`, or `"powerLaw"`, `"powerLawSmooth"` or `"richards"` for [powerLawLink()],
+#'   [powerLawSmoothLink()] or [richardsLink()]: `maxAsymptote` is then `p_c`, fitted, and
 #'   the year effect (`fitYearSpreadSD`) is added to the linear predictor `x`, not to the logit of `p`, so a year
 #'   cannot take `p` past `p_c`. Pass it explicitly when fitting: `par` may arrive unnamed.
-#' @param powerLawGamma The `"powerLaw"` link's `gamma` ([powerLawLink()]), fixed, not fitted; used only with
-#'   `link = "powerLaw"`.
-#' @param powerLawShape The `"powerLaw"` link's curvature exponent `shape` ([powerLawLink()]), fixed, not fitted;
-#'   used only with `link = "powerLaw"`. Default 1.
+#' @param powerLawGamma The `"powerLaw"` and `"powerLawSmooth"` links' `gamma` ([powerLawLink()]), fixed, not fitted; used only with
+#'   those links.
+#' @param powerLawShape The `"powerLaw"` and `"powerLawSmooth"` links' curvature exponent `shape` ([powerLawLink()]), fixed, not fitted;
+#'   used only with those links. Default 1.
+#' @param lowerAsymptote The lower asymptote `L` of the `"powerLawSmooth"` and `"richards"` links ([powerLawSmoothLink()],
+#'   [richardsLink()]), fixed, not fitted, `spreadLowerAsymptoteMin <= L <= spreadProbFloor` ([checkLinkParams()]); default [spreadProbFloor]. The spread-probability
+#'   gates use it as their lower bound with those links ([spreadLinkLower()]).
+#' @param richardsNu The `"richards"` link's `nu`, fixed, not fitted; default [spreadRichardsNu].
 #' @param climateRef `NULL` (default): the climate covariates are inside the logistic, under the
 #'   `maxAsymptote` ceiling, as always. A named numeric or list ([spreadClimateRef()]): climate is taken
 #'   outside the ceiling, `p = plogis(qlogis(p0) + beta_clim * (climate - climateRef))` with `p0` the
 #'   logistic of the other covariates; see [spreadProbFromCovs()], which computes both links. The year
 #'   effect (`fitYearSpreadSD`) is added on the same logit, after climate. The gates
 #'   ([spreadProbGateTest()]) and the saturation summary are then applied to `p0`, the spread probability
-#'   at the reference climate, not to `p`.
+#'   at the reference climate, not to `p`. With a power-law `link` and `powerLawPc50`, climate is in the ceiling
+#'   instead: it moves `pc` toward `powerLawPc50`, never past it ([spreadLinkInputs()]).
+#' @param powerLawPc50 `NULL` (default), or the landscape's runaway threshold ([calibratePowerLaw()]). With `climateRef` and
+#'   a power-law link it puts climate in the ceiling; needed then. The year effect and the per-fire effect stay on the
+#'   fuel linear predictor. Without `climateRef` it is used only as the fixed `maxAsymptote` of `pcAtP50`.
+#' @param fitActivationIntercept If `TRUE`, `spreadClimate = "activation"` ([spreadLinkInputs()]): the element of `par`
+#'   right before the random-effect sds is `activationIntercept` ([activationInterceptTxt]), the linear predictor at the
+#'   reference climate, and `maxAsymptote` is not in `par` (it is `powerLawPc50`, [splitSpreadPar()]). Fuel then sets each
+#'   pixel's ceiling and climate, with the year and fire effects, is the linear predictor; the gates and the saturation
+#'   summary look at `p`. Needs `climateRef`, `powerLawPc50` and `link = "powerLawSmooth"` with
+#'   `lowerAsymptote = lowerSpreadProb`. `NULL` (default): `TRUE` when `par` is named and has `activationIntercept`.
+#'   DEoptim passes `par` unnamed, so `runDEoptim()` sets it explicitly ([spreadRandomEffectArgs()]).
+#' @param pcAtP50 `NULL` (default) or `TRUE`: `maxAsymptote` (p_c of a power-law `link`) is not fitted and not in
+#'   `par`; it is `powerLawPc50` (`fireSense_spreadFit`'s `powerLawPcAtP50`, [splitSpreadPar()]). A named `par` that has
+#'   `maxAsymptote` (a ledger row's) keeps it. The activation (`fitActivationIntercept`) implies it.
 #'
 #' @param returnSims If `TRUE`, return the simulated fires instead of the objective value: a
 #'   `data.table` with one row per fire year x fire x replicate -- `yr`, `rep`, `initialLocus`, `ids`,
@@ -205,9 +237,10 @@ utils::globalVariables(c(
 #' @param wholeLandscape `FALSE` (default), or `TRUE`: every fire spreads on all the pixels of `annualDTx1000`
 #'   (the whole landscape's tables) with no buffer edge, so no fire is cut and every term scores the size it
 #'   burned unbounded. The linear predictor is computed once per year and the spread probability only for the
-#'   cells a fire reaches (`SpaDES.tools::spreadCpp(link = "powerLaw")`, the doubles of [powerLawLink()]), with
+#'   cells a fire reaches (`SpaDES.tools::spreadCpp(link = )`, the doubles of [powerLawLink()], [powerLawSmoothLink()] or
+#'   [richardsLink()]), with
 #'   no landscape-length vector per replicate, so a fit costs about what a buffered fit does. Needs
-#'   `link = "powerLaw"`; not with `penaliseRunaways = TRUE`, which stops fires at the buffer edge (both an
+#'   `link` one of [spreadLinearLinks]; not with `penaliseRunaways = TRUE`, which stops fires at the buffer edge (both an
 #'   error). `FALSE` changes nothing.
 #' @param runawayEdgeFrac,runawayEdgeMin Ignored. A replicate was a runaway when it burned at least
 #'   `max(runawayEdgeMin, ceiling(runawayEdgeFrac * n))` of the `n` edge pixels of its own buffer, open or
@@ -276,8 +309,11 @@ utils::globalVariables(c(
                              adWeight = "auto",
                              link = NULL,
                              climateRef = NULL,
+                             powerLawPc50 = NULL,
                              powerLawGamma = spreadPowerLawGamma,
                              powerLawShape = spreadPowerLawShape,
+                             lowerAsymptote = spreadProbFloor,
+                             richardsNu = spreadRichardsNu,
                              returnSims = FALSE,
                              returnBurned = FALSE,
                              penaliseRunaways = TRUE,
@@ -287,9 +323,14 @@ utils::globalVariables(c(
                              runawayBufferMultiple = NULL,
                              fitYearSpreadSD = NULL,
                              fitFireSpreadSD = NULL,
+                             fitActivationIntercept = NULL,
+                             pcAtP50 = NULL,
                              # bufferedRealHistoricalFiresList,
                              verbose = 2,
                              crpsWeights = NULL,
+                             annualAreaYearWeights = c("equal", "climate"),
+                             annualClimateCovariate = "CMDsm",
+                             yearClimateZ = NULL,
                              gateRefusal = c("minLik", "simulate"),
                              wholeLandscape = FALSE,
                              ...) { # fireSense_SpreadFitRaster
@@ -302,10 +343,12 @@ utils::globalVariables(c(
   checkObjectiveTests(tests)
   sizeLik <- match.arg(sizeLik, c("kde", "t"))
   gateRefusal <- match.arg(gateRefusal)
+  annualAreaYearWeights <- match.arg(annualAreaYearWeights)
   if (isTRUE(returnBurned)) returnSims <- TRUE
   ## the per-year random effect's sd, fitted as the LAST element of `par`
   ## and hillSlope1 and inflectionPoint1 are fixed at 1, not fitted -- see fixLogisticPars() for why.
-  parSplit <- splitSpreadPar(par, fitYearSpreadSD, fitFireSpreadSD)
+  unnamedPar <- is.null(names(par))
+  parSplit <- splitSpreadPar(par, fitYearSpreadSD, fitFireSpreadSD, fitActivationIntercept, powerLawPc50, pcAtP50)
   par <- parSplit$par
   yearSpreadSD <- parSplit$yearSpreadSD
   fireSpreadSD <- parSplit$fireSpreadSD
@@ -348,6 +391,15 @@ utils::globalVariables(c(
   colsToUse <- spreadDesignCols(formulaToFit)
   # How many of the parameters belong to the model?
   parsModel <- length(colsToUse)
+  ## An unnamed `par` (DEoptim's) is split by position only: in a fit that may leave p_c out (one with `powerLawPc50`:
+  ## the ceiling, the activation, pcAtP50) a missing flag would read its first coefficient as maxAsymptote, silently.
+  ## After the split it holds exactly the logistic parameters (maxAsymptote and the fixed two) and the coefficients.
+  ## Other calls are not checked: callers (and tests) give other layouts there, as they always could.
+  nLogistic <- length(fixedLogisticPars) + 1L + identical(link, "logistic3pUpper")
+  if (unnamedPar && !is.null(powerLawPc50) && length(par) != parsModel + nLogistic)
+    stop(".objfunSpreadFit(): an unnamed `par` gives ", length(par) - parsModel - length(fixedLogisticPars),
+         " logistic parameter(s) before the ", parsModel, " coefficients; the link needs ", nLogistic - length(fixedLogisticPars),
+         ". With p_c not fitted pass `pcAtP50 = TRUE`; check the fit* flags against `lower`.", call. = FALSE)
   ncells <- ncell(landscape)
 
   r <- rast(landscape)
@@ -422,8 +474,10 @@ utils::globalVariables(c(
         doMADTest = doMADTest, doADTest = doADTest || doAreaDist, doPitADTest = doPitADTest,
         cells = cells,
         covCentre = covCentre,
-        link = link, climateRef = climateRef,
+        link = link, climateRef = climateRef, powerLawPc50 = powerLawPc50,
+        activationIntercept = parSplit$activationIntercept,
         powerLawGamma = powerLawGamma, powerLawShape = powerLawShape,
+        lowerAsymptote = lowerAsymptote, richardsNu = richardsNu,
         returnSims = returnSims, returnBurned = returnBurned, stopCutFires = isTRUE(penaliseRunaways),
         yearSpreadSD = yearSpreadSD, fireSpreadSD = fireSpreadSD,
         escapeMinPx = escapeMinPx, jumpTries = jumpTries, jumpMeanDist = jumpMeanDist,
@@ -506,16 +560,23 @@ utils::globalVariables(c(
     crpsTop <- crpsTopFires(crpsSizes, obsSizes, Nreps)
     objFunRes <- objFunRes + crpsWeights$fire * crpsFire + crpsWeights$totalArea * crpsTotal +
       crpsWeights$top10 * crpsTop
-    crpsAnn <- NA_real_
-    if (!identical(as.numeric(crpsWeights$annualArea), 0)) { # each year's observed area, from the same fires
+    ## each year's observed area, from the same fires, and the year's climate z; with weight 0 they are only
+    ## computed for returnTerms
+    needYear <- c(annualArea = !identical(as.numeric(crpsWeights$annualArea), 0),
+                  climateSlope = !identical(as.numeric(crpsWeights$climateSlope), 0))
+    crpsAnn <- crpsSlope <- NA_real_
+    if (isTRUE(returnTerms) || any(needYear)) {
       obsYear <- vapply(historicalFiresAboveMin[fitYrs], function(x) sum(x$size), numeric(1))
-      crpsAnn <- crpsAnnualArea(crpsSizes, obsYear, Nreps)
-      objFunRes <- objFunRes + crpsWeights$annualArea * crpsAnn
+      yearZ <- if (!is.null(yearClimateZ)) standardiseYearClimate(yearClimateZ[fitYrs]) else spreadYearClimate(annualDTx1000, annualClimateCovariate, fitYrs)
+      crpsAnn <- crpsAnnualArea(crpsSizes, obsYear, Nreps, annualAreaYearWeights, yearZ)
+      if (needYear[["annualArea"]]) objFunRes <- objFunRes + crpsWeights$annualArea * crpsAnn
+      if (!is.null(yearZ) || needYear[["climateSlope"]]) crpsSlope <- crpsClimateSlope(crpsSizes, obsYear, Nreps, yearZ)
+      if (needYear[["climateSlope"]]) objFunRes <- objFunRes + crpsWeights$climateSlope * crpsSlope
     }
     crpsShare <- NA_real_
-    if (!identical(as.numeric(crpsWeights$topShare), 0)) {
+    if (isTRUE(returnTerms) || !identical(as.numeric(crpsWeights$topShare), 0)) {
       crpsShare <- crpsTopShare(crpsSizes, obsSizes, Nreps)
-      objFunRes <- objFunRes + crpsWeights$topShare * crpsShare
+      if (!identical(as.numeric(crpsWeights$topShare), 0)) objFunRes <- objFunRes + crpsWeights$topShare * crpsShare
     }
     if (verbose > 1) {
       cuts <- do.call(rbind, cutList)
@@ -539,11 +600,13 @@ utils::globalVariables(c(
     if (is(adTest, "try-error")) {
       adTest <- 1e6L
     }
-    adTest <- adTest * if (identical(adWeight, "auto")) {
+    adRaw <- adTest
+    adW <- if (identical(adWeight, "auto")) {
       adWeightAuto(sum(vapply(historicalFiresAboveMin, nrow, integer(1))), sizeLik, weighted)
     } else {
       adWeight
     }
+    adTest <- adRaw * adW
     objFunRes <- objFunRes + adTest
     if (verbose > 1) {
       print(paste0("  ", Sys.getpid(), " adTest:", adTest, "; "))
@@ -552,35 +615,40 @@ utils::globalVariables(c(
   ## The rank-based AD term: each fitted fire's observed size ranked among its own replicates (pitMidRank()), and
   ## those ranks scored against Uniform(0, 1) (adUniform()). A replicate cut at an open buffer edge after it passed
   ## the observed size is larger whatever the buffer, so unlike the pooled adTest it does not depend on the buffer.
-  pitPart <- NA_real_
+  pitPart <- pitRaw <- pitW <- NA_real_
   if (isTRUE(doPitADTest)) {
     u <- unlist(pitList)
     pitPart <- if (length(u)) adUniform(u, Nreps) else 1e6L
-    pitPart <- pitPart * if (identical(adWeight, "auto")) {
+    pitRaw <- pitPart
+    pitW <- if (identical(adWeight, "auto")) {
       adWeightAuto(sum(vapply(historicalFiresAboveMin, nrow, integer(1))), sizeLik, weighted)
     } else {
       adWeight
     }
+    pitPart <- pitRaw * pitW
     objFunRes <- objFunRes + pitPart
     if (verbose > 1) {
       print(paste0("  ", Sys.getpid(), " pitAD:", pitPart, "; "))
     }
   }
   adPart <- if (isTRUE(doADTest)) adTest else NA_real_
+  if (!isTRUE(doADTest)) adRaw <- adW <- NA_real_
   nFitFires <- sum(vapply(historicalFiresAboveMin, nrow, integer(1)))
-  yearAreaTerm <- areaDistTerm <- NA_real_
+  yearAreaTerm <- areaDistTerm <- yearAreaRaw <- areaDistRaw <- yearAreaW <- areaDistW <- NA_real_
   if (isTRUE(doYearArea)) {
     ## every fit year is scored; one with no simulated totals (refused as too burny / not spread out) gets minLik
     fitYrs <- unlist(lrgSmallFireYears)
     obsYear <- vapply(historicalFiresAboveMin[fitYrs], function(x) sum(x$size), numeric(1))
-    yearAreaTerm <- yearAreaNLL(obsYear, yearAreaList, sizeLik = sizeLik, sizeLikDf = sizeLikDf) *
-      if (identical(yearAreaWeight, "auto")) nFitFires / length(fitYrs) else yearAreaWeight
+    yearAreaRaw <- yearAreaNLL(obsYear, yearAreaList, sizeLik = sizeLik, sizeLikDf = sizeLikDf)
+    yearAreaW <- if (identical(yearAreaWeight, "auto")) nFitFires / length(fitYrs) else yearAreaWeight
+    yearAreaTerm <- yearAreaRaw * yearAreaW
     objFunRes <- objFunRes + yearAreaTerm
   }
   if (isTRUE(doAreaDist)) {
     pooled <- pooledFireSizes(fireSizesList, yrsDoneList, historicalFiresAboveMin)
-    areaDistTerm <- areaWeightedCvM(pooled$simulated, pooled$observed) *
-      if (identical(areaDistWeight, "auto")) adWeightAuto(nFitFires, sizeLik, weighted) else areaDistWeight
+    areaDistRaw <- areaWeightedCvM(pooled$simulated, pooled$observed)
+    areaDistW <- if (identical(areaDistWeight, "auto")) adWeightAuto(nFitFires, sizeLik, weighted) else areaDistWeight
+    areaDistTerm <- areaDistRaw * areaDistW
     objFunRes <- objFunRes + areaDistTerm
   }
   if (verbose > 1 && (isTRUE(doYearArea) || isTRUE(doAreaDist)))
@@ -588,12 +656,21 @@ utils::globalVariables(c(
   if (length(objFunResList) > 1) {
     print(paste0(Sys.getpid(), "; FINISHED! ", Sys.time(), "; Objective Final: ", round(objFunRes, 0)))
   }
-  if (isTRUE(returnTerms))
+  if (isTRUE(returnTerms)) {
+    cr <- function(x) if (isTRUE(doCrps)) x else NA_real_
     return(c(objective = objFunRes, adTest = adPart, pitAD = pitPart, yearArea = yearAreaTerm,
-             areaDist = areaDistTerm, crpsFire = if (isTRUE(doCrps)) crpsFire else NA_real_,
-             crpsTotalArea = if (isTRUE(doCrps)) crpsTotal else NA_real_,
-             crpsTop10 = if (isTRUE(doCrps)) crpsTop else NA_real_,
-             crpsTopShare = if (isTRUE(doCrps)) crpsShare else NA_real_, nFires = nFitFires))
+             areaDist = areaDistTerm, crpsFire = cr(crpsFire), crpsTotalArea = cr(crpsTotal),
+             crpsTop10 = cr(crpsTop), crpsTopShare = cr(crpsShare), nFires = nFitFires,
+             ## for re-weighting: each term before its weight, and the weight the objective gave it, so that
+             ## `objective` is the sum over terms of weight * raw (a term that was not computed is NA)
+             crpsAnnualArea = cr(crpsAnn),
+             raw_adTest = adRaw, raw_pitAD = pitRaw, raw_yearArea = yearAreaRaw, raw_areaDist = areaDistRaw,
+             w_adTest = adW, w_pitAD = pitW, w_yearArea = yearAreaW, w_areaDist = areaDistW,
+             w_crpsFire = cr(crpsWeights$fire), w_crpsTotalArea = cr(crpsWeights$totalArea),
+             w_crpsTop10 = cr(crpsWeights$top10), w_crpsAnnualArea = cr(crpsWeights$annualArea),
+             w_crpsTopShare = cr(crpsWeights$topShare),
+             crpsClimateSlope = cr(crpsSlope), w_crpsClimateSlope = cr(crpsWeights$climateSlope)))
+  }
   return(objFunRes)
 }
 
@@ -739,8 +816,9 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
                         stopCutFires = FALSE, yearSpreadSD = 0, fireSpreadSD = 0, escapeMinPx = NULL, jumpTries = 0,
                         jumpMeanDist = 0,
                         doYearArea = FALSE, climateRef = NULL, powerLawGamma = spreadPowerLawGamma,
-                        powerLawShape = spreadPowerLawShape, doCrps = FALSE, gateRefusal = "minLik",
-                        wholeLandscape = FALSE) {
+                        powerLawShape = spreadPowerLawShape, lowerAsymptote = spreadProbFloor,
+                        richardsNu = spreadRichardsNu, doCrps = FALSE, gateRefusal = "minLik",
+                        wholeLandscape = FALSE, powerLawPc50 = NULL, activationIntercept = NULL) {
   if (isTRUE(plot.it)) plot.it <- "screen"
 
   # needed because data.table objects were recovered from disk
@@ -756,12 +834,18 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
     yr, annDTx1000, nonAnnualDTx1000, indexNonAnnual, covMinMax, mutuallyExclusive, colsToUse,
     doAssertions, logisticPars, covPars, maxFireSpread, lowerSpreadProb, covCentre = covCentre
   )
-  linearPredictor <- function(mat) as.vector(mat %*% covPars)
+  ## a link of spreadLinearLinks maps the linear predictor to p with these parameters (also spreadCpp()'s linkPars)
+  linearLink <- any(link %in% spreadLinearLinks)
   ## wholeLandscape: every fire spreads on all the pixels of annDTx1000, with spreadProb computed per cell reached
   whole <- isTRUE(wholeLandscape)
   checkFireSpreadSD(fireSpreadSD > 0, whole)
   shortAnnDT <- covsOfYear(annDTx1000, nonAnnualDTx1000, doAssertions)
   mat <- as.matrix(shortAnnDT[, ..colsToUse])
+  ## the linear predictor and link parameters of the year; with climateRef and a power-law link (climate in the
+  ## ceiling, or the activation) the parameters are per pixel. An activation with another link stops there.
+  linkIn <- if (linearLink || !is.null(activationIntercept)) spreadLinkInputs(mat, logisticPars, covPars, lowerSpreadProb, link, climateRef, powerLawPc50,
+                                             powerLawGamma, powerLawShape, lowerAsymptote, richardsNu,
+                                             activationIntercept = activationIntercept)
   ## The gates only skip hopeless parameter sets (gateRefusal = "minLik"); under "simulate" they never run, and
   ## the plots leave out their panel.
   runGates <- !identical(gateRefusal, "simulate")
@@ -769,16 +853,17 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
   ## cell reached, so the column is only for them
   needP <- runGates || isTRUE(returnSims) || SpaDES.core::anyPlotting(plot.it)
   if (!whole || needP)
-    set(shortAnnDT, NULL, "spreadProb", spreadProbFromCovs(mat, logisticPars, covPars, lowerSpreadProb, link,
-                                                           climateRef = climateRef, powerLawGamma = powerLawGamma,
-                                                           powerLawShape = powerLawShape))
+    set(shortAnnDT, NULL, "spreadProb", if (linearLink) linearLinkProb(linkIn$x, link, linkIn$pars) else
+      spreadProbFromCovs(mat, logisticPars, covPars, lowerSpreadProb, link, climateRef = climateRef))
   ## What the gates and the saturation summary look at. With climate outside the ceiling (climateRef) it is
   ## p0, the spread probability at the reference climate: the part the ceiling applies to. A dry year
   ## legitimately takes p past maxFireSpread under that link, and a gate on p would refuse exactly the
-  ## years that carry the climate signal. Without climateRef it is spreadProb itself, as always.
-  pGate <- if (!needP) NULL else if (is.null(climateRef)) shortAnnDT$spreadProb else
+  ## years that carry the climate signal. Without climateRef it is spreadProb itself, as always, and so with the
+  ## activation: its climate moves each pixel below its own ceiling, never past p50 (= logisticPars[1] then).
+  pGate <- if (!needP) NULL else if (is.null(climateRef) || !is.null(activationIntercept)) shortAnnDT$spreadProb else
     as.numeric(spreadProbFromCovs(mat, logisticPars, covPars, lowerSpreadProb, link, climateRef = climateRef,
-                                  climateAtRef = TRUE))
+                                  climateAtRef = TRUE, powerLawGamma = powerLawGamma, powerLawShape = powerLawShape,
+                                  lowerAsymptote = lowerAsymptote, richardsNu = richardsNu, powerLawPc50 = powerLawPc50))
   pSummary <- if (isTRUE(returnSims)) spreadProbSummary(pGate, ceiling = logisticPars[1])
   ## Initialised here, not inside the branch below, because the function returns
   ## it unconditionally. With no test selected -- which is how the module's
@@ -872,8 +957,8 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
     # actualBurnSP <- annDTx1000[annualFireBufferedDT, on = "pixelID"]
     medSPRight <- spreadOutEnough <- lowSPLowEnough <- TRUE # not run: "simulate" simulates every year
     if (runGates) {
-      gate <- spreadProbGateTest(pGate, logisticPars[1], lowerSpreadProb, maxFireSpread,
-                                 lanscape1stQuantileThresh)
+      gate <- spreadProbGateTest(pGate, logisticPars[1], spreadLinkLower(link, lowerSpreadProb, lowerAsymptote), maxFireSpread,
+                                 lanscape1stQuantileThresh, spreadOut = spreadHasCovariates(colsToUse))
       nonEdgeValues <- gate$nonEdgeValues
       summ <- gate$summ
       medSPRight <- gate$medianOK
@@ -958,12 +1043,21 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
         ## spreadCpp() gets the linear predictor (NA, unburnable, off the year's pixels) and computes p from it
         ## only on the cells a fire reaches, with the year effect as the offset and the ignitions at 1: the
         ## cells burned are those of the full probability vector, without building one per replicate.
-        ## The arithmetic is powerLawLink()'s, so the doubles are the same.
+        ## The arithmetic is that of the R link (linearLinkProb()), so the doubles are the same.
         lpCrop <- rep(NA_real_, crop$ncell)
-        lpCrop[crop$toCrop(shortAnnDT$pixelID)] <- linearPredictor(mat)
-        spreadLink <- "powerLaw"
-        spreadLinkPars <- c(pc = logisticPars[[1L]], gamma = powerLawGamma, floor = lowerSpreadProb,
-                            shape = powerLawShape)
+        inCrop <- crop$toCrop(shortAnnDT$pixelID)
+        lpCrop[inCrop] <- linkIn$x
+        spreadLink <- link
+        spreadLinkPars <- linkIn$pars
+        if (is.matrix(spreadLinkPars)) {
+          ## per-cell parameters (climate in the ceiling): one row per cell of the crop; cells off the year's
+          ## pixels have no lp, so no fire reaches them, and get parameters that cannot burn
+          ## a double matrix with the link's columns in order, which spreadCpp() takes without a copy: built once
+          ## here, a column at a time, for all of the year's replicates
+          cropPars <- unburnableLinkPars(link, crop$ncell)
+          for (j in seq_len(ncol(cropPars))) cropPars[inCrop, j] <- spreadLinkPars[, j]
+          spreadLinkPars <- cropPars
+        }
       } else {
         spreadProbCrop <- numeric(crop$ncell)
         spreadProbCrop[crop$toCrop(shortAnnDT$pixelID)] <- shortAnnDT$spreadProb
@@ -998,11 +1092,11 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
       ## linear predictor x and p follows from it (p cannot pass p_c, so no year percolates).
       if (yearSpreadSD > 0 && !whole) {
         pixCrop <- crop$toCrop(shortAnnDT$pixelID)
-        powerLaw <- identical(link, "powerLaw")
-        lp <- if (powerLaw) linearPredictor(mat) else stats::qlogis(shortAnnDT$spreadProb)
-        toP <- if (powerLaw) function(z) powerLawLink(z, logisticPars[1L], powerLawGamma, lowerSpreadProb, powerLawShape) else stats::plogis
+        lp <- if (linearLink) linkIn$x else stats::qlogis(shortAnnDT$spreadProb)
+        toP <- if (linearLink) function(z) linearLinkProb(z, link, linkIn$pars) else stats::plogis
         lociCrop <- crop$toCrop(loci)
       }
+      ## spreadCpp() checks a per-cell linkPars matrix in the year's first replicate only: all of them get the same one
       spreadState <- lapply(seq_len(Nreps), function(i) {
         linkOffset <- 0
         if (whole) {
@@ -1027,7 +1121,8 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
             loci = crop$toCrop(loci),
             spreadProb = sp,
             stopCells = stopArgs$stopCells, stopEvent = stopArgs$stopEvent, stopAt = stopArgs$stopAt,
-            link = spreadLink, linkPars = spreadLinkPars, linkOffset = linkOffset
+            link = spreadLink, linkPars = spreadLinkPars, linkOffset = linkOffset,
+            checkLinkPars = i == 1L
           )
         } else { ## an escaped fire burns its first escapeMinPx cells whatever spreadProb
           SpaDES.tools::spreadCpp(
@@ -1038,7 +1133,8 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
             jumpTries = jumpTries,
             jumpMeanDist = jumpMeanDist,
             stopCells = stopArgs$stopCells, stopEvent = stopArgs$stopEvent, stopAt = stopArgs$stopAt,
-            link = spreadLink, linkPars = spreadLinkPars, linkOffset = linkOffset
+            link = spreadLink, linkPars = spreadLinkPars, linkOffset = linkOffset,
+            checkLinkPars = i == 1L
           )
         }
       })
@@ -1097,7 +1193,7 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
         ## per fitted fire, its replicates' sizes against its observed size; a replicate with no row is left out
         pe <- simSizes[annualFires, on = c("initialLocus" = "cells")]
         ret <- append(ret, list(
-          crpsFire = pe[, list(s = crpsFireSizes(size[1], N[!is.na(N)], cut[!is.na(N)])), by = "ids"][, sum(s)],
+          crpsFire = sum(pe[, list(crps = crpsFireSizes(size[1], N[!is.na(N)], cut[!is.na(N)])), by = "ids"]$crps),
           crpsSizes = simSizes[, list(year = as.character(yr), rep, N)]))
       }
       if (isTRUE(doYearArea)) {
@@ -1308,7 +1404,9 @@ sizeLikT <- function(size, N, df) {
 #' @param colsToUse Optional. If this is supplied, it must be a character vector indicating
 #'   the column names to use in `shortAnnDTx1000`, i.e., it must include everything, 
 #'   annual or nonAnnual, that will be used. It may start with `spreadInterceptTxt` (see
-#'   [spreadDesignCols()]): that column is made here, as 1s, after rescaling and centring.
+#'   [spreadDesignCols()]): that column is made here, as 1s, after rescaling and centring. An interaction
+#'   (`"a:b"`) is made here too, as the product of `a` and `b` after rescaling and the mutually exclusive
+#'   step and before centring, so fitting and prediction form it identically.
 #'
 #' @inheritParams logisticAll
 #'
@@ -1329,14 +1427,14 @@ spreadProbFromIntegerCovs <- function(shortAnnDTx1000 = NULL, annDTx1000, nonAnn
     setDT(annDTx1000)
   }
   if (is.character(yr)) {
-    yr <- gsub("[[:alpha:]]+", "", yr) |> as.integer()
+    yr <- yearOfName(yr)
   }
   if (is.null(shortAnnDTx1000)) {
     ## the table of the latest data year strictly before `yr`, as fireSense_dataPrepFit built it
     tableYears <- as.integer(names(nonAnnualDTx1000))
     whKeep <- match(dataYearBefore(tableYears, yr), tableYears)
     shortAnnDTx1000 <- nonAnnualDTx1000[[whKeep]][annDTx1000, on = "pixelID"]
-    covsInTable <- intersect(spreadCovCols(colsToUse), names(nonAnnualDTx1000[[whKeep]]))
+    covsInTable <- intersect(spreadSourceCols(colsToUse), names(nonAnnualDTx1000[[whKeep]])) # incl. an interaction's covariates
     nNA <- sum(!stats::complete.cases(shortAnnDTx1000[, covsInTable, with = FALSE]))
     if (nNA > 0L) {
       stop("fire year ", yr, " has ", nNA, " pixel(s) without covariates in vegetation table \"",
@@ -1363,8 +1461,8 @@ spreadProbFromIntegerCovs <- function(shortAnnDTx1000 = NULL, annDTx1000, nonAnn
     )
   }
   # mat <- as.matrix(shortAnnDTx1000[, ..colsToUse]) / 1000
-  covCols <- spreadCovCols(colsToUse) # the intercept, if any, is not a covariate
-  for (cn2 in covCols) {
+  srcCols <- spreadSourceCols(colsToUse) # the data columns: the covariates, and those an interaction multiplies
+  for (cn2 in srcCols) {
     set(shortAnnDTx1000, NULL, cn2, shortAnnDTx1000[[cn2]] / 1000)
   }
   
@@ -1372,7 +1470,7 @@ spreadProbFromIntegerCovs <- function(shortAnnDTx1000 = NULL, annDTx1000, nonAnn
   shortAnnDT <- shortAnnDTx1000
 
   if (doAssertions) {
-    assertCovariateRange(shortAnnDT, covCols)
+    assertCovariateRange(shortAnnDT, intersect(srcCols, spreadCovCols(colsToUse))) # the intercept is not a covariate
     if (logisticPars[1] > maxFireSpread) {
       warning(
         "The first parameter of the logistic is > ", maxFireSpread, ".",
@@ -1381,14 +1479,22 @@ spreadProbFromIntegerCovs <- function(shortAnnDTx1000 = NULL, annDTx1000, nonAnn
     }
   }
 
+  ## Where an interaction's fuel was cleared (youngAge is non-zero), the interaction is 0: the rows are found
+  ## now, before centring, from the columns makeMutuallyExclusive() used
+  cleared <- mutuallyExclusiveRows(shortAnnDT, mutuallyExclusive, colsToUse)
+
   ## Centre last: after the mutual-exclusivity step, whose 0 means "this pixel does not have this
   ## cover" only on the uncentred scale, and after the range assertion, which centred (negative)
   ## values would fail. Fitting and prediction both pass through here, so both centre identically.
   if (!is.null(covCentre)) {
-    for (cn in intersect(names(covCentre), covCols)) {
+    for (cn in intersect(names(covCentre), srcCols)) {
       set(shortAnnDT, NULL, cn, shortAnnDT[[cn]] - covCentre[[cn]])
     }
   }
+
+  ## An interaction is the product of its two centred covariates (so each main effect is the slope at the mean
+  ## of the other covariate), 0 where its fuel was cleared; it is not centred again.
+  spreadAddInteractions(shortAnnDT, colsToUse, cleared)
 
   ## The intercept is a constant 1, added last so it is never rescaled, centred or asserted on.
   if (spreadInterceptTxt %in% colsToUse) set(shortAnnDT, NULL, spreadInterceptTxt, 1)
@@ -1456,7 +1562,7 @@ cropToCells <- function(r, cells, margin = 1L) {
 #' r <- terra::rast(nrows = 10, ncols = 10, xmin = 0, xmax = 2400, ymin = 0, ymax = 2400)
 #' escapeSizePixels(50, r) # 240 m pixels are 5.76 ha: 9 pixels
 escapeSizePixels <- function(escapeSizeHa, landscape) {
-  pixHa <- prod(terra::res(landscape)) / 1e4
+  pixHa <- pixelAreaHa(landscape)
   max(1L, as.integer(ceiling(escapeSizeHa / pixHa - 1e-9)))
 }
 
@@ -1519,19 +1625,28 @@ areaWeightedCvM <- function(sim, obs) {
 #' @param lower Named lower bounds of the fit, as `runDEoptim(lower = )`.
 #' @param wholeLandscape As in `runDEoptim()`: `fireSpreadSD` needs `TRUE` (an error otherwise).
 #'
+#' The same holds for `activationIntercept` ([activationInterceptTxt], `spreadClimate = "activation"`), which must come
+#' right before them.
+#'
 #' @return A list of [.objfunSpreadFit()] arguments: `fitYearSpreadSD` (logical) and, only when `lower` has
-#'   `fireSpreadSD`, `fitFireSpreadSD = TRUE`. A fit without the per-fire effect does not get that argument, so its
-#'   cache keys are those it had before the effect existed.
+#'   `fireSpreadSD`, `fitFireSpreadSD = TRUE`, and only when it has `activationIntercept`, `fitActivationIntercept = TRUE`.
+#'   A fit without the per-fire effect (or the activation) does not get that argument, so its cache keys are those it had
+#'   before the argument existed.
 #' @export
 spreadRandomEffectArgs <- function(lower, wholeLandscape = FALSE) {
   reTerms <- intersect(spreadRandomEffectTxt, names(lower))
   if (length(reTerms) && !identical(utils::tail(names(lower), length(reTerms)), reTerms))
     stop("runDEoptim: `", paste(reTerms, collapse = "` then `"), "` must be the last element",
          if (length(reTerms) > 1) "s", " of `lower` and `upper`")
+  fitActivationIntercept <- activationInterceptTxt %in% names(lower)
+  if (fitActivationIntercept &&
+      !identical(utils::tail(names(lower), length(reTerms) + 1L)[1L], activationInterceptTxt))
+    stop("runDEoptim: `", activationInterceptTxt, "` must come right before the random-effect sds in `lower` and `upper`")
   fitFireSpreadSD <- fireSpreadSDTxt %in% names(lower)
   checkFireSpreadSD(fitFireSpreadSD, wholeLandscape)
   out <- list(fitYearSpreadSD = yearSpreadSDTxt %in% names(lower))
   if (fitFireSpreadSD) out$fitFireSpreadSD <- TRUE
+  if (fitActivationIntercept) out$fitActivationIntercept <- TRUE
   out
 }
 
@@ -1541,14 +1656,15 @@ checkFireSpreadSD <- function(fitted, wholeLandscape) {
     stop("`", fireSpreadSDTxt, "` (a per-fire random effect) needs `wholeLandscape = TRUE`", call. = FALSE)
 }
 
-## wholeLandscape of .objfunSpreadFit() and runDEoptim(): the powerLaw link (spreadCpp()'s link computes p per cell
+## wholeLandscape of .objfunSpreadFit() and runDEoptim(): a link of spreadLinearLinks (spreadCpp()'s link computes p per cell
 ## from the linear predictor), and not the penalty that stops fires at the buffer edge. Returns it as TRUE/FALSE.
 checkWholeLandscape <- function(wholeLandscape, penaliseRunaways, link) {
   if (!isTRUE(wholeLandscape)) return(FALSE)
   if (isTRUE(penaliseRunaways))
     stop("`wholeLandscape = TRUE` spreads fires on the whole landscape, while `penaliseRunaways = TRUE` stops them ",
          "at the buffer edge: use `penaliseRunaways = FALSE`", call. = FALSE)
-  if (!identical(link, "powerLaw")) stop("`wholeLandscape = TRUE` needs `link = \"powerLaw\"`", call. = FALSE)
+  if (!any(link %in% spreadLinearLinks))
+    stop("`wholeLandscape = TRUE` needs `link` one of ", paste(dQuote(spreadLinearLinks, FALSE), collapse = ", "), call. = FALSE)
   TRUE
 }
 

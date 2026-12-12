@@ -69,6 +69,18 @@ test_that("a fit that validates stops after cross-validation", {
   expect_identical(calls$spades[[3]]$events, phaseEvents("fit", validates = FALSE))
 })
 
+test_that("a profile-only fit job stops after its profile", {
+  calls <- mockJob()
+  runJob(fakeSim(mode = "profile"), "6.6.1", phase = "fit")
+  expect_identical(calls$spades[[1]]$events$.stopAfter, list(fireSense_spreadFit = "profileFromLedger"))
+})
+
+test_that("a terms-only fit job stops after its terms", {
+  calls <- mockJob()
+  runJob(fakeSim(mode = "terms"), "6.6.1", phase = "fit")
+  expect_identical(calls$spades[[1]]$events$.stopAfter, list(fireSense_spreadFit = "termsFromPool"))
+})
+
 test_that("an inputs job skips an ELF the fit queue has, and says why", {
   calls <- mockJob(skip = "the fit queue has claimed it")
   expect_message(out <- runJob(fakeSim(), "6.6.1", phase = "inputs", fitQueue = "fits.rds"),
@@ -111,7 +123,7 @@ test_that("only a phase 'all' job that is not a hindcast uploads, and only with 
   expect_length(calls$upload, 1L)
 })
 
-test_that("with a ledger, the upload records the unbuffered ELF and the scenario", {
+test_that("with a ledger, the upload records the buffered study area and the scenario", {
   calls <- mockJob()
   testthat::local_mocked_bindings(simInitAndSpades2 = function(sim, ...)
     list(studyAreaELF = "ELF polygon", studyArea = "buffered"), .package = "SpaDES.core")
@@ -119,15 +131,13 @@ test_that("with a ledger, the upload records the unbuffered ELF and the scenario
          scenario = list(GCM = "NRV", SSP = 370, rep = 2))
   up <- calls$upload[[1]]
   expect_identical(up$ledger, "theLedger")
-  expect_identical(up$area, "ELF polygon")
+  expect_identical(up$area, "buffered")
   expect_identical(up$scenario, list(GCM = "NRV", SSP = 370, rep = 2))
 })
 
-test_that("an upload failure only warns", {
+test_that("an upload failure fails the job, so the queue marks it ERROR and a relaunch retries", {
   calls <- mockJob(fail = TRUE)
-  expect_warning(out <- runJob(fakeSim(), "6.6.1", phase = "all", uploadDir = "folderID"),
-                 "outSaveTarUpload failed: boom")
-  expect_identical(out, "simOut")
+  expect_error(runJob(fakeSim(), "6.6.1", phase = "all", uploadDir = "folderID"), "boom")
 })
 
 test_that("runJob() sources diagFile and profiles to rprofPrefix when they are given", {

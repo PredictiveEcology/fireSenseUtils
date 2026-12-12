@@ -2,36 +2,6 @@
 ## pixels burn in its simulations (returnBurned), and the observed and simulated burned shares are
 ## compared per covariate. A synthetic 40 x 40 landscape, two fire years, the real spreadCpp().
 
-toyValidationInputs <- function() {
-  dt <- data.table::data.table
-  landscape <- terra::rast(nrows = 40, ncols = 40, xmin = 0, xmax = 40, ymin = 0, ymax = 40, vals = 1)
-  cellOf <- function(row, col) (row - 1L) * 40L + col
-  block <- function(r0, c0, n) as.integer(outer(seq(r0, r0 + n - 1L), seq(c0, c0 + n - 1L), cellOf))
-  ## each fire: a 15 x 15 buffer, of which the central 5 x 5 burned; the ignition at the centre
-  fire <- function(r0, c0, id) {
-    px <- block(r0, c0, 15L)
-    dt(pixelID = px, buffer = as.integer(px %in% block(r0 + 5L, c0 + 5L, 5L)), ids = id)
-  }
-  fb <- list(year2001 = rbind(fire(1L, 1L, 1L), fire(20L, 20L, 2L)),
-             year2002 = fire(10L, 5L, 3L))
-  hist <- list(year2001 = data.frame(size = c(25L, 25L), cells = c(cellOf(8L, 8L), cellOf(27L, 27L)),
-                                     ids = 1:2, date = "year2001"),
-               year2002 = data.frame(size = 25L, cells = cellOf(17L, 12L), ids = 3L, date = "year2002"))
-  set.seed(10)
-  allPx <- sort(unique(unlist(lapply(fb, `[[`, "pixelID"))))
-  nonAnnual <- list(`2000` = dt(   # named by data year; fire years 2001 and 2002 use the one strictly before
-    pixelID = allPx,
-    agb = as.integer(round(ifelse(stats::runif(length(allPx)) < 0.3, 0, stats::runif(length(allPx), 0, 5000)) * 1000)),
-    youngAge = as.integer(stats::runif(length(allPx)) < 0.1) * 1000L))
-  annual <- lapply(fb, function(b) dt(pixelID = b$pixelID, clim = as.integer(stats::runif(nrow(b), 0, 100) * 1000)))
-  list(landscape = landscape, annualDTx1000 = annual, nonAnnualDTx1000 = nonAnnual,
-       historicalFires = hist, fireBufferedListDT = fb,
-       formulaToFit = "~ 0 + clim + youngAge + agb",
-       covMinMax = data.table::data.table(clim = c(0, 100), youngAge = c(0, 1), agb = c(0, 1e4)),
-       mutuallyExclusive = list(youngAge = "agb"),
-       par = c(maxAsymptote = 0.26, clim = 2, youngAge = -2, agb = 3))
-}
-
 callObjective <- function(inp, ...) {
   fireSenseUtils::.objfunSpreadFit(
     par = inp$par, landscape = inp$landscape, annualDTx1000 = inp$annualDTx1000,
@@ -39,6 +9,14 @@ callObjective <- function(inp, ...) {
     historicalFires = inp$historicalFires, fireBufferedListDT = inp$fireBufferedListDT,
     covMinMax = inp$covMinMax, mutuallyExclusive = inp$mutuallyExclusive,
     tests = "adTest", Nreps = 5L, doAssertions = FALSE, verbose = 0, weighted = FALSE, ...)
+}
+
+validationData <- function(inp, par = inp$par, ...) {
+  fireSenseUtils::spreadFitValidationData(
+    par = par, landscape = inp$landscape, annualDTx1000 = inp$annualDTx1000,
+    nonAnnualDTx1000 = inp$nonAnnualDTx1000, formulaToFit = inp$formulaToFit,
+    historicalFires = inp$historicalFires, fireBufferedListDT = inp$fireBufferedListDT,
+    covMinMax = inp$covMinMax, mutuallyExclusive = inp$mutuallyExclusive, ...)
 }
 
 test_that("the objective's value is identical with recording off, and recording draws no random numbers", {
@@ -81,11 +59,7 @@ test_that("returnBurned records, per year and replicate, pixels inside the buffe
 test_that("spreadFitValidationData() gives one row per spreadable buffer pixel-year, with shares and raw values", {
   skip_if_not_installed("SpaDES.tools")
   inp <- toyValidationInputs()
-  d <- spreadFitValidationData(
-    par = inp$par, landscape = inp$landscape, annualDTx1000 = inp$annualDTx1000,
-    nonAnnualDTx1000 = inp$nonAnnualDTx1000, formulaToFit = inp$formulaToFit,
-    historicalFires = inp$historicalFires, fireBufferedListDT = inp$fireBufferedListDT,
-    covMinMax = inp$covMinMax, mutuallyExclusive = inp$mutuallyExclusive, Nreps = 4L, seed = 1L)
+  d <- validationData(inp, Nreps = 4L, seed = 1L)
   expect_identical(names(d), c("year", "pixelID", "observed", "simulated", "p", "clim", "youngAge", "agb"))
   expect_identical(nrow(d), sum(vapply(inp$fireBufferedListDT, nrow, integer(1))))
   expect_identical(sum(d$observed), 75L)                          # three fires of 25 burned pixels
@@ -107,11 +81,7 @@ test_that("spreadFitValidationData() gives one row per spreadable buffer pixel-y
   expect_equal(info$Nreps, 4L)
   ## the seed makes it repeatable, and the session's random numbers are left as they were
   set.seed(99); before <- .Random.seed
-  d2 <- spreadFitValidationData(
-    par = inp$par, landscape = inp$landscape, annualDTx1000 = inp$annualDTx1000,
-    nonAnnualDTx1000 = inp$nonAnnualDTx1000, formulaToFit = inp$formulaToFit,
-    historicalFires = inp$historicalFires, fireBufferedListDT = inp$fireBufferedListDT,
-    covMinMax = inp$covMinMax, mutuallyExclusive = inp$mutuallyExclusive, Nreps = 4L, seed = 1L)
+  d2 <- validationData(inp, Nreps = 4L, seed = 1L)
   expect_identical(.Random.seed, before)
   expect_equal(d2, d)
 })
@@ -172,12 +142,7 @@ test_that("the validation data omits the intercept from its covariates but keeps
   inp$formulaToFit <- "~ 1 + clim + youngAge + agb"
   inp$par <- c(maxAsymptote = 0.26, `(Intercept)` = -0.4, clim = 2, youngAge = -2, agb = 3)
   set.seed(3)
-  d <- spreadFitValidationData(
-    par = inp$par, landscape = inp$landscape, annualDTx1000 = inp$annualDTx1000,
-    nonAnnualDTx1000 = inp$nonAnnualDTx1000, formulaToFit = inp$formulaToFit,
-    historicalFires = inp$historicalFires, fireBufferedListDT = inp$fireBufferedListDT,
-    covMinMax = inp$covMinMax, mutuallyExclusive = inp$mutuallyExclusive,
-    covCentre = list(clim = 0.5, youngAge = 0.1, agb = 0.2), Nreps = 2L)
+  d <- validationData(inp, covCentre = list(clim = 0.5, youngAge = 0.1, agb = 0.2), Nreps = 2L)
   info <- attr(d, "spreadFitValidation")
   expect_identical(info$covariates, c("clim", "youngAge", "agb"))
   expect_true(info$intercept)
@@ -192,4 +157,76 @@ test_that("the validation data omits the intercept from its covariates but keeps
   expect_equal(d$p, 0.13 + (0.26 - 0.13) * plogis(lp), tolerance = 1e-6)
   ## the response curves take the intercept into account without a column for it
   expect_s3_class(plotSpreadFitResponse(d), "ggplot")
+})
+
+test_that("spreadFitValidationData() on the whole landscape splits a fitted fireSpreadSD off, named or not", {
+  skip_if_not_installed("SpaDES.tools")
+  inp <- toyValidationInputs()
+  run <- function(par, ...) validationData(inp, par = par, Nreps = 4L, seed = 1L,
+    link = "powerLaw", wholeLandscape = TRUE, penaliseRunaways = FALSE, ...)
+  parSD <- c(inp$par, fireSpreadSD = 0.5)
+  d <- run(parSD)
+  expect_identical(names(d), c("year", "pixelID", "observed", "simulated", "p", "clim", "youngAge", "agb"))
+  ## the sd is not read as a coefficient: the coefficients are those of the par without it
+  expect_equal(unname(attr(d, "spreadFitValidation")$covPars), unname(inp$par[c("clim", "youngAge", "agb")]))
+  expect_equal(run(parSD, fitYearSpreadSD = FALSE, fitFireSpreadSD = TRUE), d)
+  ## an unnamed par (as DEoptim passes it) is split as `fitFireSpreadSD` says
+  dUnnamed <- run(unname(parSD), fitFireSpreadSD = TRUE)
+  expect_equal(unname(attr(dUnnamed, "spreadFitValidation")$covPars), unname(inp$par[c("clim", "youngAge", "agb")]))
+  expect_equal(dUnnamed$p, d$p)
+})
+
+## The null model, "~ 1": an intercept and no covariate, so every pixel has the same spread probability.
+test_that("the objective scores a '~ 1' parameter set, not the fail value, and the validation data has no covariate", {
+  skip_if_not_installed("SpaDES.tools")
+  inp <- toyValidationInputs()
+  inp$formulaToFit <- "~ 1"
+  inp$par <- c(maxAsymptote = 0.26, `(Intercept)` = -0.4)
+  inp$covMinMax <- NULL
+  set.seed(123); v <- callObjective(inp)
+  expect_true(is.finite(v))
+  expect_lt(v, 1e6) # the gates refused every year before: the fail value
+  set.seed(3)
+  d <- spreadFitValidationData(
+    par = inp$par, landscape = inp$landscape, annualDTx1000 = inp$annualDTx1000,
+    nonAnnualDTx1000 = inp$nonAnnualDTx1000, formulaToFit = inp$formulaToFit,
+    historicalFires = inp$historicalFires, fireBufferedListDT = inp$fireBufferedListDT,
+    covMinMax = NULL, mutuallyExclusive = NULL, covCentre = list(), Nreps = 2L)
+  info <- attr(d, "spreadFitValidation")
+  expect_length(info$covariates, 0L)
+  expect_true(info$intercept)
+  expect_equal(unique(d$p), 0.13 + (0.26 - 0.13) * plogis(-0.4), tolerance = 1e-6)
+})
+
+test_that("the validation plots of a '~ 1' fit have no covariate panel: they are NULL, not an error", {
+  skip_if_not_installed("SpaDES.tools")
+  inp <- toyValidationInputs()
+  set.seed(3)
+  d <- spreadFitValidationData(
+    par = c(maxAsymptote = 0.26, `(Intercept)` = -0.4), landscape = inp$landscape,
+    annualDTx1000 = inp$annualDTx1000, nonAnnualDTx1000 = inp$nonAnnualDTx1000, formulaToFit = "~ 1",
+    historicalFires = inp$historicalFires, fireBufferedListDT = inp$fireBufferedListDT,
+    covMinMax = NULL, mutuallyExclusive = NULL, covCentre = list(), Nreps = 2L)
+  expect_null(plotSpreadFitValidation(d))
+  expect_null(plotSpreadFitResponse(d))
+})
+
+## ELF 7.1 (2026-11-19): a fit with every pixel near its ceiling, which the objective's "spread out enough" gate
+## refuses, though the fit itself ran with gateRefusal = "simulate". The validation refused every year, so its
+## table had no rows and plotSpreadFitValidation() stopped with "object 'observed' not found".
+test_that("spreadFitValidationData() simulates years the gates would refuse, and an empty table plots as NULL", {
+  skip_if_not_installed("SpaDES.tools")
+  inp <- toyValidationInputs()
+  inp$par[c("clim", "youngAge", "agb")] <- 0 # one spread probability everywhere: not spread out enough
+  run <- function(...) validationData(inp, Nreps = 2L, seed = 1L, ...)
+  d <- run()
+  expect_identical(attr(d, "spreadFitValidation")$yearsNotSimulated, character(0))
+  expect_identical(nrow(d), sum(vapply(inp$fireBufferedListDT, nrow, integer(1))))
+  expect_s3_class(plotSpreadFitValidation(d), "ggplot")
+  ## with the gates asked for, every year is refused: no rows, and no figure rather than an error
+  dNone <- run(gateRefusal = "minLik")
+  expect_setequal(attr(dNone, "spreadFitValidation")$yearsNotSimulated, names(inp$fireBufferedListDT))
+  expect_identical(nrow(dNone), 0L)
+  expect_null(plotSpreadFitValidation(dNone))
+  expect_null(plotSpreadFitResponse(dNone))
 })
