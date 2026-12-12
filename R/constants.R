@@ -93,6 +93,10 @@
 #'     validation (`"inSampleSizes_spread"`): a list of `sizes`, the one-row [scoreFireSizes()], and `byYear`,
 #'     [scoreFireSizesByYear()]; areas are in pixels. A fit without the diagnostics (a cross-validation fold, `simulateMembers = 0`)
 #'     writes no such column, and a row written before it has none.
+#'   - `spreadFitInteractionScreenTxt`: `character(1)`. Name of the ledger column that holds a fit's fuel x climate
+#'     interaction screen of the observed fires (`"interactionScreen_spread"`): the list [fuelClimateInteractionScreen()] returns (it does not fit a spread model with interaction terms). A fit
+#'     without the in-sample simulations (a cross-validation fold, `simulateMembers = 0`), or with no climate or
+#'     fuel covariate, writes no such column, and a row written before it has none.
 #'   - `spreadPowerLawPGrid`: `numeric`. The spread probabilities [calibratePowerLaw()] simulates by default.
 #'   - `spreadClimateTxt`: `character(1)`. Name of the ledger column that holds where a fit put climate
 #'     (`"spreadClimate"`): one of `spreadClimateOptions`. A row without it (written before it existed) is
@@ -122,7 +126,7 @@
 #'     and spread terms, followed by the fuel class (currently `"dom_agb_"` and `"sec_agb_"`).
 #'
 #' @name fireSenseUtils-constants
-#' @aliases polygonIDTxt nonNFColNamesTxt yearTxt polyCauseColTxt polySizeColTxt youngAgeTxt burnableHaTxt treedWetlandTxt treedWetlandAgbTxt domAgbTxt secAgbTxt ignitionsTxt escapesTxt coreFractionTxt ignitionObjectiveTxt spreadFitAdditionalColNamesTxt ignitionFitAdditionalColNamesTxt spreadInterceptTxt spreadFitCovCentreTxt spreadFitClimateCurveParsTxt spreadLinkTxt spreadFitClimateRefTxt spreadFitPowerLawGammaTxt spreadFitPowerLawShapeTxt spreadLinkOptions spreadFitLowerAsymptoteTxt spreadFitRichardsNuTxt spreadRichardsNu spreadRichardsB spreadLowerAsymptoteMin spreadLinearLinks spreadPowerLawLinks spreadAsymptoteLinks spreadLinkParNames spreadPowerLawGamma spreadPowerLawShape spreadFitPowerLawPc50Txt spreadFitPowerLawR2Txt spreadFitPowerLawPcMarginTxt spreadFitInSampleSizesTxt spreadPowerLawPGrid spreadClimateTxt spreadClimateOptions activationInterceptTxt spreadActivationInterceptBounds spreadFitDudYearShareTxt spreadFitPcAtP50Txt spreadFitCovMedianNonZeroTxt spreadFitCovSDTxt
+#' @aliases polygonIDTxt nonNFColNamesTxt yearTxt polyCauseColTxt polySizeColTxt youngAgeTxt burnableHaTxt treedWetlandTxt treedWetlandAgbTxt domAgbTxt secAgbTxt ignitionsTxt escapesTxt coreFractionTxt ignitionObjectiveTxt spreadFitAdditionalColNamesTxt ignitionFitAdditionalColNamesTxt spreadInterceptTxt spreadFitCovCentreTxt spreadFitClimateCurveParsTxt spreadLinkTxt spreadFitClimateRefTxt spreadFitPowerLawGammaTxt spreadFitPowerLawShapeTxt spreadLinkOptions spreadFitLowerAsymptoteTxt spreadFitRichardsNuTxt spreadRichardsNu spreadRichardsB spreadLowerAsymptoteMin spreadLinearLinks spreadPowerLawLinks spreadAsymptoteLinks spreadLinkParNames spreadPowerLawGamma spreadPowerLawShape spreadFitPowerLawPc50Txt spreadFitPowerLawR2Txt spreadFitPowerLawPcMarginTxt spreadFitInSampleSizesTxt spreadPowerLawPGrid spreadClimateTxt spreadClimateOptions activationInterceptTxt spreadActivationInterceptBounds spreadFitDudYearShareTxt spreadFitPcAtP50Txt spreadFitCovMedianNonZeroTxt spreadFitCovSDTxt spreadFitInteractionScreenTxt
 NULL
 
 #' @export
@@ -271,6 +275,9 @@ spreadFitPowerLawR2Txt <- "powerLawR2_spread"
 
 #' @export
 spreadFitInSampleSizesTxt <- "inSampleSizes_spread"
+
+#' @export
+spreadFitInteractionScreenTxt <- "interactionScreen_spread"
 
 #' @export
 spreadFitPowerLawPcMarginTxt <- "powerLawPcMargin_spread"
