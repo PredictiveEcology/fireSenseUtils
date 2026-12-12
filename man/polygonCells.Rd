@@ -17,7 +17,7 @@ A \code{data.table} with \code{.poly} (the polygon's number), \code{pixelID} (th
 \code{flammable} (logical: the cell can burn), one row per pixel of each year; no rows without polygons.
 }
 \description{
-A fire's pixels as the spread fit has them (\code{\link[=harmonizeFireData]{harmonizeFireData()}}'s \code{\link[=firePixels]{firePixels()}}): the cells of \code{flammableRTM}
+A fire's pixels as the spread fit has them (\code{\link[=harmonizeFireData]{harmonizeFireData()}}'s \code{firePixels()}): the cells of \code{flammableRTM}
 whose centre is in the polygon, one fire per cell where polygons of a year (\code{YEAR}, if \code{polys} has it) overlap (the
 last polygon's), less the cells where \code{flammableRTM} is \code{NA} (\code{\link[=removeBufferedFiresOutsideRTM]{removeBufferedFiresOutsideRTM()}}). A polygon covering
 no cell centre has no pixel. The lookup \code{\link[=fireStarts]{fireStarts()}} counts \code{burnableHa} from (\code{\link[=burnableFireHa]{burnableFireHa()}}).

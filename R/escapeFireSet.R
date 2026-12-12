@@ -163,7 +163,7 @@ polysOnGrid <- function(polys, flammableRTM) {
 
 #' The pixels of fire polygons
 #'
-#' A fire's pixels as the spread fit has them ([harmonizeFireData()]'s [firePixels()]): the cells of `flammableRTM`
+#' A fire's pixels as the spread fit has them ([harmonizeFireData()]'s `firePixels()`): the cells of `flammableRTM`
 #' whose centre is in the polygon, one fire per cell where polygons of a year (`YEAR`, if `polys` has it) overlap (the
 #' last polygon's), less the cells where `flammableRTM` is `NA` ([removeBufferedFiresOutsideRTM()]). A polygon covering
 #' no cell centre has no pixel. The lookup [fireStarts()] counts `burnableHa` from ([burnableFireHa()]).
