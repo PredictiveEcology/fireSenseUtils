@@ -39,8 +39,8 @@ or \code{"all"} if it has none.}
 \code{SpaDES.project::outSaveTarUpload()}: a Google Drive folder or a public S3 folder URL (see
 \code{SpaDES.project::outUpload()}), or \code{NULL} for no upload. A failed upload fails the job.}
 
-\item{ledger}{A \code{reproducible::CacheGeoLedger()} that records each upload, with the ELF itself
-(\code{studyAreaELF}, no buffer) as its polygon, so the run can be found by study area. \code{NULL}, the
+\item{ledger}{A \code{reproducible::CacheGeoLedger()} that records each upload, with the run's buffered
+\code{studyArea} (its footprint) as its polygon, so the run can be found by study area. \code{NULL}, the
 default, records nothing: pass it only for runs others should find, not for experiments.}
 
 \item{scenario}{A named list of what tells this run apart from others of the same ELF, e.g.

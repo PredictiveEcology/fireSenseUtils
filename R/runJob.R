@@ -55,8 +55,8 @@ phaseEvents <- function(phase = fireSensePhases, validates = FALSE, profiles = F
 #' @param uploadDir Where a finished `"all"` job saves its simList with
 #'   `SpaDES.project::outSaveTarUpload()`: a Google Drive folder or a public S3 folder URL (see
 #'   `SpaDES.project::outUpload()`), or `NULL` for no upload. A failed upload fails the job.
-#' @param ledger A `reproducible::CacheGeoLedger()` that records each upload, with the ELF itself
-#'   (`studyAreaELF`, no buffer) as its polygon, so the run can be found by study area. `NULL`, the
+#' @param ledger A `reproducible::CacheGeoLedger()` that records each upload, with the run's buffered
+#'   `studyArea` (its footprint) as its polygon, so the run can be found by study area. `NULL`, the
 #'   default, records nothing: pass it only for runs others should find, not for experiments.
 #' @param scenario A named list of what tells this run apart from others of the same ELF, e.g.
 #'   `list(GCM = "NRV", SSP = 370, rep = 1)`; one ledger column each.
@@ -100,6 +100,6 @@ runJob <- function(sim, elf, phase = sim$params$fireSense_spreadFit$phase, fitQu
   if (phase == "all" && !hindcast && !is.null(uploadDir))
     SpaDES.project::outSaveTarUpload(runName = sim$runName, sim = simOut, gFolder = uploadDir,
                                      ledger = ledger, scenario = scenario,
-                                     area = if (!is.null(ledger)) simOut$studyAreaELF)
+                                     area = if (!is.null(ledger)) simOut$studyArea)
   invisible(simOut)
 }
