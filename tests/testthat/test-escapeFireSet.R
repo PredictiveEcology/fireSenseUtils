@@ -242,6 +242,53 @@ test_that("escapeDefinitionOf: the definition of a run's modules, which must agr
   expect_error(run(list(escapeSizeHa = 100), list(escapeSizeHa = 50)), "multiple values for escapeSizeHa")
 })
 
+test_that("escapePolys: the polygons of an escape definition's size and causes, with their row and size", {
+  e <- escapePolys(escPolys(), 500, pixSizeHa = 100, sizeCol = polySizeColTxt, causes = "Natural")
+  expect_identical(e$FIRE_ID, c(1L, 2L, 3L, 1L))     # A, B, C and F; not the human D nor the small E
+  expect_identical(e$.poly, c(1L, 2L, 3L, 6L))
+  expect_equal(e$.ha, escPolys()$POLY_HA[c(1:3, 6)])
+  ## at 300 ha D and E (400 ha) are escapes too: the human D only without `causes`
+  expect_identical(escapePolys(escPolys(), 300, 100, causes = "Natural")$.poly, c(1L, 2L, 3L, 5L, 6L))
+  expect_identical(escapePolys(escPolys(), 300, 100)$.poly, 1:6)
+  p <- escPolys()
+  expect_identical(escapePolys(split(p, p$YEAR), 500, 100, causes = "Natural")$.poly, e$.poly)
+  expect_null(escapePolys(NULL, 500, 100))
+  expect_error(escapePolys(p[, "YEAR"], 500, 100, causes = "Natural"), "no 'FIRECAUS' column")
+})
+
+## 2000: P1 (12 cells, columns 2-5) and P2 (12 cells, columns 4-7) overlap on 6 cells, which are P2's (the last
+## polygon's); P3 covers no cell centre. Column 3 cannot burn (flammableRTM 0) and one cell of P2 has land cover
+## the simulation cannot burn (not in landcoverDT).
+burnPolys <- function() {
+  v <- terra::vect(c(escSq(10, 10, 40, 30), escSq(30, 10, 40, 30), escSq(81, 81, 3, 3)), crs = "EPSG:3978")
+  v$YEAR <- 2000L
+  v$FIRECAUS <- "Natural"
+  v$FIRE_ID <- 1:3
+  v$POLY_HA <- terra::expanse(v, unit = "ha")
+  v
+}
+burnLandcoverPixels <- function() {
+  f <- escFlammable()
+  setdiff(which(terra::values(f, mat = FALSE) == 1), terra::cellFromXY(f, cbind(5500, 2500)))
+}
+
+test_that("burnableFireHa: the fit's target size and the scored observed size are the same numbers", {
+  p <- burnPolys()
+  burnable <- burnLandcoverPixels()
+  ## the fit: harmonizeFireData()'s buffers, then spreadFitBurnableFires()'s count
+  fb <- bufferToArea(list(year2000 = sf::st_as_sf(p)), escFlammable(), areaMultiplier = 2, field = "FIRE_ID",
+                     minSize = 10)[[1]]
+  fit <- burnableFireHa(removeBufferedFiresOutsideRTM(fb, escFlammable()), burnable, pixSizeHa = 100)
+  expect_identical(names(fit), c("1", "2"))                         # P3 has no pixel
+  expect_equal(as.vector(fit), c(300, 1100))                         # P1: columns 2-3, of which 3 cannot burn
+  ## the score: fireStarts()
+  s <- fireStarts(p, escFlammable(), idCol = "FIRE_ID", burnablePixels = burnable)
+  expect_identical(s$FIRE_ID, 1:2)                                     # P3 has no pixel, so no start
+  expect_equal(s$burnableHa, as.vector(fit[as.character(s$FIRE_ID)]))
+  ## without landcoverDT's pixels, flammableRTM decides: P2's 12 cells
+  expect_equal(fireStarts(p, escFlammable(), idCol = "FIRE_ID")$burnableHa, c(300, 1200))
+})
+
 test_that("snappedCentroids() moves a centroid that is off its fire and keeps the `.poly` id", {
   ras <- hbpRaster()
   ## a U-shaped fire: its centroid is in the gap, which is not burnable
@@ -261,19 +308,25 @@ test_that("snappedCentroids() moves a centroid that is off its fire and keeps th
   expect_true(terra::cellFromXY(ras, as.matrix(out[, c("x", "y")])) %in% uCells)
 })
 
-test_that("polygonCells gives each polygon's pixels, a polygon smaller than a pixel its one, and what burns", {
-  ## 4 x 3 pixels (A; column 3 cannot burn, so 9 burnable of 12), and a 0.2 x 0.2 pixel polygon in column 5
+test_that("polygonCells gives each polygon's pixels as the spread fit does: cell centres, and what burns", {
+  ## 4 x 3 pixels (A; column 3 cannot burn, so 9 burnable of 12), and a 0.2 x 0.2 pixel polygon in column 5,
+  ## which covers no cell centre, so has no pixel (the spread fit drops it too)
   v <- terra::vect(c(escSq(20, 20, 40, 30), escSq(82, 122, 2, 2)), crs = "EPSG:3978")
   v$YEAR <- 2000L
   cl <- polygonCells(list(NULL, v), escFlammable())
-  expect_identical(sort(unique(cl$.poly)), 1:2)
+  expect_identical(sort(unique(cl$.poly)), 1L)
   expect_identical(nrow(cl[cl$.poly == 1L, ]), 12L)
   expect_identical(sum(cl$flammable[cl$.poly == 1L]), 9L)
-  expect_identical(cl$pixelID[cl$.poly == 2L], terra::cellFromXY(escFlammable(), cbind(8500, 12500)) |> as.integer())
-  expect_true(cl$flammable[cl$.poly == 2L])
-  ## the same lookup fireStarts() counts burnableHa from
+  ## the same lookup fireStarts() counts burnableHa from; the small polygon has no start
   s <- fireStarts(v, escFlammable())
-  expect_equal(s$burnableHa, c(9, 1) * pixelAreaHa(escFlammable()))
+  expect_equal(s$burnableHa, 9 * pixelAreaHa(escFlammable()))
+  ## a cell under two polygons of a year is the last one's; of different years, each year's
+  ov <- terra::vect(c(escSq(10, 10, 40, 30), escSq(30, 10, 40, 30)), crs = "EPSG:3978")
+  ov$YEAR <- 2000L
+  c2 <- polygonCells(ov, escFlammable())
+  expect_false(anyDuplicated(c2$pixelID) > 0)
+  ov$YEAR <- c(2000L, 2001L)
+  expect_identical(nrow(polygonCells(ov, escFlammable())), 24L)
   ## a CRS other than the raster's is projected; no polygons, no rows
   expect_identical(nrow(polygonCells(terra::project(v, "EPSG:4326"), escFlammable())), nrow(cl))
   expect_identical(nrow(polygonCells(list(NULL), escFlammable())), 0L)

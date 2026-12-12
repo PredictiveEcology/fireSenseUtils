@@ -14,9 +14,11 @@ CRS of \code{flammableRTM} if it differs. A \code{.poly} column numbers the poly
 }
 \value{
 A \code{data.table} with \code{.poly} (the polygon's number), \code{pixelID} (the cell of \code{flammableRTM}) and
-\code{flammable} (logical: the cell can burn), one row per polygon and pixel; no rows without polygons.
+\code{flammable} (logical: the cell can burn), one row per pixel of each year; no rows without polygons.
 }
 \description{
-Every pixel of \code{flammableRTM} that a polygon touches, a polygon smaller than a pixel included (\code{terra::cells()}
-with \code{small = TRUE}: it has its one pixel). The lookup \code{\link[=fireStarts]{fireStarts()}} counts \code{burnableHa} from.
+A fire's pixels as the spread fit has them (\code{\link[=harmonizeFireData]{harmonizeFireData()}}'s \code{firePixels()}): the cells of \code{flammableRTM}
+whose centre is in the polygon, one fire per cell where polygons of a year (\code{YEAR}, if \code{polys} has it) overlap (the
+last polygon's), less the cells where \code{flammableRTM} is \code{NA} (\code{\link[=removeBufferedFiresOutsideRTM]{removeBufferedFiresOutsideRTM()}}). A polygon covering
+no cell centre has no pixel. The lookup \code{\link[=fireStarts]{fireStarts()}} counts \code{burnableHa} from (\code{\link[=burnableFireHa]{burnableFireHa()}}).
 }
