@@ -65,3 +65,33 @@ test_that("the capped shape is log-linear up to zCap and flat above; with zCap a
   expect_equal(yearClimateMultiplier(cp, 5 + 2 * zz), yearClimateMultiplier(ll, 5 + 2 * zz))
   expect_equal(cappedYearCurve(c(-1, 3), beta = 0, zCap = 0), c(1, 1))
 })
+
+test_that("spreadYearClimate() equals the rbindlist implementation it replaced, with NAs, coreFraction and any year names", {
+  old <- function(annualDTx1000, variable = "CMDsm", years = names(annualDTx1000)) {
+    col <- fireSenseUtils:::matchIgnoringUnderscores(variable, names(annualDTx1000[[1]]))
+    yrDT <- data.table::rbindlist(stats::setNames(annualDTx1000[years], seq_along(years)), idcol = "year",
+                                  use.names = TRUE, fill = TRUE)
+    m <- yearClimateMeans(yrDT[, c("year", col, "coreFraction")[c(TRUE, TRUE, "coreFraction" %in% names(yrDT))], with = FALSE], col)
+    standardiseYearClimate(stats::setNames(m$mean, years[m$year])[years])
+  }
+  set.seed(1)
+  mk <- function(m, cf = TRUE) {
+    dt <- data.table::data.table(pixelID = 1:8, CMDsm = m + rnorm(8), other = 1)
+    dt$CMDsm[c(2, 5)] <- NA
+    if (cf) dt$coreFraction <- c(1, 0, 0.5, NA, 1, 1, 0, 0.2)
+    dt
+  }
+  for (nms in list(c("year2001", "year2002", "year2003", "year2004"), c("a", "b", "c", "d"), as.character(c(2010, 2001, 1999, 2005)))) {
+    an <- stats::setNames(lapply(c(10, 50, 20, 90), mk), nms)
+    expect_equal(spreadYearClimate(an), old(an))
+    expect_equal(spreadYearClimate(an, "CMD_sm", years = nms[c(3, 1)]), old(an, "CMD_sm", nms[c(3, 1)]))
+    ## without a coreFraction column every non-NA row counts
+    an2 <- stats::setNames(lapply(c(10, 50, 20, 90), mk, cf = FALSE), nms)
+    expect_equal(spreadYearClimate(an2), old(an2))
+  }
+  ## a year with nothing left is NA, as before (its name is kept; the old code lost it)
+  an3 <- stats::setNames(list(mk(1), mk(2), mk(3)), c("x", "y", "z"))
+  an3$y$CMDsm <- NA_real_
+  expect_equal(unname(spreadYearClimate(an3)), unname(old(an3)))
+  expect_named(spreadYearClimate(an3), c("x", "y", "z"))
+})

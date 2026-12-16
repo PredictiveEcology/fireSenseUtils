@@ -92,11 +92,16 @@ yearClimateMultiplier <- function(yearClimate, yearMean) {
 spreadYearClimate <- function(annualDTx1000, variable = "CMDsm", years = names(annualDTx1000), covariates = NULL) {
   col <- matchIgnoringUnderscores(variable, names(annualDTx1000[[1]]))
   if (!is.na(col)) {
-    ## years are labelled by position, so any year names work (yearClimateMeans() reads the year as a number)
-    yrDT <- data.table::rbindlist(stats::setNames(annualDTx1000[years], seq_along(years)), idcol = yearTxt,
-                                  use.names = TRUE, fill = TRUE)
-    m <- yearClimateMeans(yrDT[, c(yearTxt, col), with = FALSE], col)
-    mean <- stats::setNames(m$mean, years[m$year])[years]
+    ## one mean per year table, as yearClimateMeans() would (non-NA values, core rows when `coreFraction` is there),
+    ## without binding the years (40 years of a landscape are ~140M rows) into one table
+    mean <- vapply(annualDTx1000[years], function(dt) {
+      x <- dt[[col]]
+      keep <- !is.na(x)
+      if (!is.null(dt[[coreFractionTxt]])) keep <- keep & !is.na(dt[[coreFractionTxt]]) & dt[[coreFractionTxt]] > 0
+      x <- x[keep]
+      if (length(x)) sum(x) / length(x) else NA_real_
+    }, numeric(1))
+    names(mean) <- years
   } else if (!is.null(covariates) && !is.na(matchIgnoringUnderscores(variable, names(covariates)))) {
     m <- yearClimateMeans(covariates, variable)
     mean <- stats::setNames(m$mean[match(as.numeric(sub("^\\D+", "", years)), m$year)], years)
