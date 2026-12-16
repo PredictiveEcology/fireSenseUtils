@@ -86,10 +86,12 @@ yearClimateMultiplier <- function(yearClimate, yearMean) {
 #' @param years The fit years (character, names of `annualDTx1000`; a leading non-digit prefix such as `"year"`
 #'   is dropped to match `covariates$year`); default all of `annualDTx1000`.
 #' @param covariates `NULL`, or the ignition covariates table, used when `variable` is not in `annualDTx1000`.
+#' @param standardise `FALSE` gives the yearly means, not standardised (so a caller can standardise over the years it fits).
 #' @return A named numeric (by year), with mean 0 and sd 1 (all 0 if the years do not differ); `NULL` if `variable`
 #'   is in neither source.
 #' @export
-spreadYearClimate <- function(annualDTx1000, variable = "CMDsm", years = names(annualDTx1000), covariates = NULL) {
+spreadYearClimate <- function(annualDTx1000, variable = "CMDsm", years = names(annualDTx1000), covariates = NULL,
+                              standardise = TRUE) {
   col <- matchIgnoringUnderscores(variable, names(annualDTx1000[[1]]))
   if (!is.na(col)) {
     ## one mean per year table, as yearClimateMeans() would (non-NA values, core rows when `coreFraction` is there),
@@ -106,7 +108,7 @@ spreadYearClimate <- function(annualDTx1000, variable = "CMDsm", years = names(a
     m <- yearClimateMeans(covariates, variable)
     mean <- stats::setNames(m$mean[match(as.numeric(sub("^\\D+", "", years)), m$year)], years)
   } else return(NULL)
-  standardiseYearClimate(mean)
+  if (standardise) standardiseYearClimate(mean) else mean
 }
 
 #' Standardise the yearly climate of a fit

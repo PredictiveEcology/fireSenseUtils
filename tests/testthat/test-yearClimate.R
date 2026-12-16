@@ -95,3 +95,17 @@ test_that("spreadYearClimate() equals the rbindlist implementation it replaced, 
   expect_equal(unname(spreadYearClimate(an3)), unname(old(an3)))
   expect_named(spreadYearClimate(an3), c("x", "y", "z"))
 })
+
+test_that("yearly means computed once over all years, then standardised over the fit years, equal the per-evaluation z; a non-fit year with no value does not matter", {
+  an <- stats::setNames(lapply(c(10, 50, 20, 90), function(m)
+    data.table::data.table(pixelID = 1:4, CMDsm = m + c(-1, 1, -2, 2))), paste0("year", 2001:2004))
+  an$year2003$CMDsm <- NA_real_                                   # not a fit year, all NA
+  fitYrs <- c("year2001", "year2002", "year2004")
+  perEval <- spreadYearClimate(an, "CMDsm", fitYrs)               # what the objective did on every evaluation
+  expect_false(any(is.na(perEval)))
+  means <- spreadYearClimate(an, "CMDsm", standardise = FALSE)    # what runDEoptim() now does once
+  expect_equal(unname(means[c("year2001", "year2002", "year2004")]), c(10, 50, 90))
+  expect_equal(standardiseYearClimate(means[fitYrs]), perEval)    # what the objective then does with yearClimateZ
+  ## standardising over all years first would have gone flat
+  expect_true(all(spreadYearClimate(an) == 0))
+})

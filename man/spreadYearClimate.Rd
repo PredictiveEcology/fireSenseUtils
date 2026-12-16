@@ -8,7 +8,8 @@ spreadYearClimate(
   annualDTx1000,
   variable = "CMDsm",
   years = names(annualDTx1000),
-  covariates = NULL
+  covariates = NULL,
+  standardise = TRUE
 )
 }
 \arguments{
@@ -20,6 +21,8 @@ spreadYearClimate(
 is dropped to match \code{covariates$year}); default all of \code{annualDTx1000}.}
 
 \item{covariates}{\code{NULL}, or the ignition covariates table, used when \code{variable} is not in \code{annualDTx1000}.}
+
+\item{standardise}{\code{FALSE} gives the yearly means, not standardised (so a caller can standardise over the years it fits).}
 }
 \value{
 A named numeric (by year), with mean 0 and sd 1 (all 0 if the years do not differ); \code{NULL} if \code{variable}

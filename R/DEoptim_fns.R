@@ -379,12 +379,13 @@ runDEoptim <- function(landscape,
   ## all run the objective on them
   shippedDigest <- clusters::shippedObjectsDigest(control)
 
-  ## the year climate z does not change between evaluations: compute it once here, not in every one (it is not in the
-  ## cache key: it is a function of `annualDTx1000`, which is, and `yearClimateZ` as given is what the key keeps)
+  ## the yearly means do not change between evaluations: compute them once here, not in every one. They are not
+  ## standardised: the objective standardises them over its own fit years (a non-fit year does not count). They are not
+  ## in the cache key: they are a function of `annualDTx1000`, which is, and `yearClimateZ` as given is what the key keeps.
   yearClimateZFit <- yearClimateZ
   cw <- utils::modifyList(crpsWeightsDefault(), as.list(crpsWeights))
   if (is.null(yearClimateZ) && (!identical(as.numeric(cw$annualArea), 0) || !identical(as.numeric(cw$climateSlope), 0)))
-    yearClimateZFit <- spreadYearClimate(annualDTx1000, annualClimateCovariate)
+    yearClimateZFit <- spreadYearClimate(annualDTx1000, annualClimateCovariate, standardise = FALSE)
 
   # aaaa <<- 1; on.exit(rm(aaaa, envir = .GlobalEnv))
   DE <- Cache(
