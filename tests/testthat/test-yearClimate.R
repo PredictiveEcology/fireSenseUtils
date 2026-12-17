@@ -65,3 +65,57 @@ test_that("the capped shape is log-linear up to zCap and flat above; with zCap a
   expect_equal(yearClimateMultiplier(cp, 5 + 2 * zz), yearClimateMultiplier(ll, 5 + 2 * zz))
   expect_equal(cappedYearCurve(c(-1, 3), beta = 0, zCap = 0), c(1, 1))
 })
+
+test_that("spreadYearClimate() equals the rbindlist implementation it replaced, with NAs, coreFraction and any year names", {
+  old <- function(annualDTx1000, variable = "CMDsm", years = names(annualDTx1000)) {
+    col <- fireSenseUtils:::matchIgnoringUnderscores(variable, names(annualDTx1000[[1]]))
+    yrDT <- data.table::rbindlist(stats::setNames(annualDTx1000[years], seq_along(years)), idcol = "year",
+                                  use.names = TRUE, fill = TRUE)
+    m <- yearClimateMeans(yrDT[, c("year", col, "coreFraction")[c(TRUE, TRUE, "coreFraction" %in% names(yrDT))], with = FALSE], col)
+    standardiseYearClimate(stats::setNames(m$mean, years[m$year])[years])
+  }
+  set.seed(1)
+  mk <- function(m, cf = TRUE) {
+    dt <- data.table::data.table(pixelID = 1:8, CMDsm = m + rnorm(8), other = 1)
+    dt$CMDsm[c(2, 5)] <- NA
+    if (cf) dt$coreFraction <- c(1, 0, 0.5, NA, 1, 1, 0, 0.2)
+    dt
+  }
+  for (nms in list(c("year2001", "year2002", "year2003", "year2004"), c("a", "b", "c", "d"), as.character(c(2010, 2001, 1999, 2005)))) {
+    an <- stats::setNames(lapply(c(10, 50, 20, 90), mk), nms)
+    expect_equal(spreadYearClimate(an), old(an))
+    expect_equal(spreadYearClimate(an, "CMD_sm", years = nms[c(3, 1)]), old(an, "CMD_sm", nms[c(3, 1)]))
+    ## without a coreFraction column every non-NA row counts
+    an2 <- stats::setNames(lapply(c(10, 50, 20, 90), mk, cf = FALSE), nms)
+    expect_equal(spreadYearClimate(an2), old(an2))
+  }
+  ## a year with nothing left is NA, as before (its name is kept; the old code lost it)
+  an3 <- stats::setNames(list(mk(1), mk(2), mk(3)), c("x", "y", "z"))
+  an3$y$CMDsm <- NA_real_
+  expect_equal(unname(spreadYearClimate(an3)), unname(old(an3)))
+  expect_named(spreadYearClimate(an3), c("x", "y", "z"))
+})
+
+test_that("yearly means computed once over all years, then standardised over the fit years, equal the per-evaluation z; a non-fit year with no value does not matter", {
+  an <- stats::setNames(lapply(c(10, 50, 20, 90), function(m)
+    data.table::data.table(pixelID = 1:4, CMDsm = m + c(-1, 1, -2, 2))), paste0("year", 2001:2004))
+  an$year2003$CMDsm <- NA_real_                                   # not a fit year, all NA
+  fitYrs <- c("year2001", "year2002", "year2004")
+  perEval <- spreadYearClimate(an, "CMDsm", fitYrs)               # what the objective did on every evaluation
+  expect_false(any(is.na(perEval)))
+  means <- spreadYearClimate(an, "CMDsm", standardise = FALSE)    # what runDEoptim() now does once
+  expect_equal(unname(means[c("year2001", "year2002", "year2004")]), c(10, 50, 90))
+  expect_equal(standardiseYearClimate(means[fitYrs]), perEval)    # what the objective then does with yearClimateZ
+  ## standardising over all years first would have gone flat
+  expect_true(all(spreadYearClimate(an) == 0))
+})
+
+test_that("fitYearClimateMeans() computes the raw yearly means only when a CRPS term needs them, and keeps a given z", {
+  an <- list(year2001 = data.table::data.table(pixelID = 1:3, CMDsm = c(1, 2, 3)),
+             year2002 = data.table::data.table(pixelID = 1:3, CMDsm = c(4, 5, 6)))
+  expect_null(fitYearClimateMeans(NULL, list(), an, "CMDsm"))                          # default weights: no term reads it
+  expect_equal(fitYearClimateMeans(NULL, list(climateSlope = 1), an, "CMDsm"), c(year2001 = 2, year2002 = 5))
+  expect_equal(fitYearClimateMeans(NULL, list(annualArea = 0.5), an, "CMDsm"), c(year2001 = 2, year2002 = 5))
+  given <- c(year2001 = -1, year2002 = 1)
+  expect_identical(fitYearClimateMeans(given, list(climateSlope = 1), an, "CMDsm"), given)
+})

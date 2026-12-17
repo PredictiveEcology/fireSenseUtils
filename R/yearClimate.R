@@ -86,22 +86,29 @@ yearClimateMultiplier <- function(yearClimate, yearMean) {
 #' @param years The fit years (character, names of `annualDTx1000`; a leading non-digit prefix such as `"year"`
 #'   is dropped to match `covariates$year`); default all of `annualDTx1000`.
 #' @param covariates `NULL`, or the ignition covariates table, used when `variable` is not in `annualDTx1000`.
+#' @param standardise `FALSE` gives the yearly means, not standardised (so a caller can standardise over the years it fits).
 #' @return A named numeric (by year), with mean 0 and sd 1 (all 0 if the years do not differ); `NULL` if `variable`
 #'   is in neither source.
 #' @export
-spreadYearClimate <- function(annualDTx1000, variable = "CMDsm", years = names(annualDTx1000), covariates = NULL) {
+spreadYearClimate <- function(annualDTx1000, variable = "CMDsm", years = names(annualDTx1000), covariates = NULL,
+                              standardise = TRUE) {
   col <- matchIgnoringUnderscores(variable, names(annualDTx1000[[1]]))
   if (!is.na(col)) {
-    ## years are labelled by position, so any year names work (yearClimateMeans() reads the year as a number)
-    yrDT <- data.table::rbindlist(stats::setNames(annualDTx1000[years], seq_along(years)), idcol = yearTxt,
-                                  use.names = TRUE, fill = TRUE)
-    m <- yearClimateMeans(yrDT[, c(yearTxt, col), with = FALSE], col)
-    mean <- stats::setNames(m$mean, years[m$year])[years]
+    ## one mean per year table, as yearClimateMeans() would (non-NA values, core rows when `coreFraction` is there),
+    ## without binding the years (40 years of a landscape are ~140M rows) into one table
+    mean <- vapply(annualDTx1000[years], function(dt) {
+      x <- dt[[col]]
+      keep <- !is.na(x)
+      if (!is.null(dt[[coreFractionTxt]])) keep <- keep & !is.na(dt[[coreFractionTxt]]) & dt[[coreFractionTxt]] > 0
+      x <- x[keep]
+      if (length(x)) sum(x) / length(x) else NA_real_
+    }, numeric(1))
+    names(mean) <- years
   } else if (!is.null(covariates) && !is.na(matchIgnoringUnderscores(variable, names(covariates)))) {
     m <- yearClimateMeans(covariates, variable)
     mean <- stats::setNames(m$mean[match(as.numeric(sub("^\\D+", "", years)), m$year)], years)
   } else return(NULL)
-  standardiseYearClimate(mean)
+  if (standardise) standardiseYearClimate(mean) else mean
 }
 
 #' Standardise the yearly climate of a fit

@@ -379,6 +379,11 @@ runDEoptim <- function(landscape,
   ## all run the objective on them
   shippedDigest <- clusters::shippedObjectsDigest(control)
 
+  ## the yearly means do not change between evaluations: compute them once here, not in every one. They are not
+  ## standardised: the objective standardises them over its own fit years (a non-fit year does not count). They are not
+  ## in the cache key: they are a function of `annualDTx1000`, which is, and `yearClimateZ` as given is what the key keeps.
+  yearClimateZFit <- fitYearClimateMeans(yearClimateZ, crpsWeights, annualDTx1000, annualClimateCovariate)
+
   # aaaa <<- 1; on.exit(rm(aaaa, envir = .GlobalEnv))
   DE <- Cache(
     clusters::DEoptimIterative(
@@ -430,7 +435,7 @@ runDEoptim <- function(landscape,
       crpsWeights = crpsWeights,
       annualAreaYearWeights = annualAreaYearWeights,
       annualClimateCovariate = annualClimateCovariate,
-      yearClimateZ = yearClimateZ,
+      yearClimateZ = yearClimateZFit,
       gateRefusal = gateRefusal,
       penaliseRunaways = penaliseRunaways,
       runawayEdgeFrac = runawayEdgeFrac,
@@ -587,4 +592,20 @@ termsInDEoptim <- function(fireSense_spreadFormula, numParams) {
   message("  There will be ", logitNumParams, " logit terms & ", numParams, " terms in all:")
   message("  ", paste(c(paste0("logit", seq(logitNumParams)), termsInForm), collapse = ", "))
   c(paste0("logit", seq(logitNumParams)), termsInForm)
+}
+
+#' The yearly climate means a spread fit's objective uses, computed once per fit
+#'
+#' `yearClimateZ` as given; else, when a CRPS term that reads the year climate (`annualArea` or `climateSlope`) has a
+#' non-zero weight, the raw (not standardised) yearly means of `annualClimateCovariate` ([spreadYearClimate()]); else
+#' `NULL`. The objective standardises them over its own fit years.
+#'
+#' @inheritParams runDEoptim
+#' @return Named numeric, or `NULL`.
+#' @keywords internal
+fitYearClimateMeans <- function(yearClimateZ, crpsWeights, annualDTx1000, annualClimateCovariate) {
+  if (!is.null(yearClimateZ)) return(yearClimateZ)
+  cw <- utils::modifyList(crpsWeightsDefault(), as.list(crpsWeights))
+  if (identical(as.numeric(cw$annualArea), 0) && identical(as.numeric(cw$climateSlope), 0)) return(NULL)
+  spreadYearClimate(annualDTx1000, annualClimateCovariate, standardise = FALSE)
 }
