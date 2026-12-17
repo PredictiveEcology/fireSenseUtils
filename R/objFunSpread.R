@@ -829,18 +829,18 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
   logisticPars <- parsList[["logisticPars"]]
   covPars <- parsList[["covPars"]]
 
-  ## the year's covariates, as the model sees them, and the linear predictor of a design matrix
-  covsOfYear <- function(annDTx1000, nonAnnualDTx1000, doAssertions) spreadProbCovsOfYear(
-    yr, annDTx1000, nonAnnualDTx1000, indexNonAnnual, covMinMax, mutuallyExclusive, colsToUse,
-    doAssertions, logisticPars, covPars, maxFireSpread, lowerSpreadProb, covCentre = covCentre
-  )
   ## a link of spreadLinearLinks maps the linear predictor to p with these parameters (also spreadCpp()'s linkPars)
   linearLink <- any(link %in% spreadLinearLinks)
   ## wholeLandscape: every fire spreads on all the pixels of annDTx1000, with spreadProb computed per cell reached
   whole <- isTRUE(wholeLandscape)
   checkFireSpreadSD(fireSpreadSD > 0, whole)
-  shortAnnDT <- covsOfYear(annDTx1000, nonAnnualDTx1000, doAssertions)
-  mat <- as.matrix(shortAnnDT[, ..colsToUse])
+  ## the year's pixels and design matrix do not depend on `par`: built once per process (see yearDesign())
+  design <- yearDesign(yr, annDTx1000, nonAnnualDTx1000, indexNonAnnual, covMinMax, mutuallyExclusive,
+                       colsToUse, doAssertions, covCentre = covCentre)
+  yearPix <- design$pixelID
+  mat <- design$mat
+  if (isTRUE(doAssertions)) warnLogisticAboveMax(logisticPars, maxFireSpread)
+  spreadProb <- NULL
   ## the linear predictor and link parameters of the year; with climateRef and a power-law link (climate in the
   ## ceiling, or the activation) the parameters are per pixel. An activation with another link stops there.
   linkIn <- if (linearLink || !is.null(activationIntercept)) spreadLinkInputs(mat, logisticPars, covPars, lowerSpreadProb, link, climateRef, powerLawPc50,
@@ -853,14 +853,14 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
   ## cell reached, so the column is only for them
   needP <- runGates || isTRUE(returnSims) || SpaDES.core::anyPlotting(plot.it)
   if (!whole || needP)
-    set(shortAnnDT, NULL, "spreadProb", if (linearLink) linearLinkProb(linkIn$x, link, linkIn$pars) else
+    spreadProb <- (if (linearLink) linearLinkProb(linkIn$x, link, linkIn$pars) else
       spreadProbFromCovs(mat, logisticPars, covPars, lowerSpreadProb, link, climateRef = climateRef))
   ## What the gates and the saturation summary look at. With climate outside the ceiling (climateRef) it is
   ## p0, the spread probability at the reference climate: the part the ceiling applies to. A dry year
   ## legitimately takes p past maxFireSpread under that link, and a gate on p would refuse exactly the
   ## years that carry the climate signal. Without climateRef it is spreadProb itself, as always, and so with the
   ## activation: its climate moves each pixel below its own ceiling, never past p50 (= logisticPars[1] then).
-  pGate <- if (!needP) NULL else if (is.null(climateRef) || !is.null(activationIntercept)) shortAnnDT$spreadProb else
+  pGate <- if (!needP) NULL else if (is.null(climateRef) || !is.null(activationIntercept)) spreadProb else
     as.numeric(spreadProbFromCovs(mat, logisticPars, covPars, lowerSpreadProb, link, climateRef = climateRef,
                                   climateAtRef = TRUE, powerLawGamma = powerLawGamma, powerLawShape = powerLawShape,
                                   lowerAsymptote = lowerAsymptote, richardsNu = richardsNu, powerLawPc50 = powerLawPc50))
@@ -1024,7 +1024,7 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
       ## times per fire year, and the year's pixels fill a small part of the landscape (a median
       ## 10-33% by bounding box on ELFs 5.3.1, 5.3.2, 13.1). See cropToCells() for why the result
       ## is the same. Indices are mapped back below, so nothing after spread() sees the crop.
-      crop <- cropToCells(r, c(shortAnnDT$pixelID, loci))
+      crop <- yearCrop(design, r, loci)
       ## A cut replicate is scored the same however far it burns past the open edge, so with
       ## `stopCutFires` a fire stops at the first open pixel of its own buffer. (A fire that runs into a
       ## neighbour's buffer and through its open edge is cut too, below, but is not stopped: one stop list
@@ -1032,7 +1032,7 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
       ## An open pixel with no spreadProb row is outside the crop and never burns, so it is left out.
       stopArgs <- NULL
       if (isTRUE(stopCutFires) && !isTRUE(returnSims)) {
-        stopOpen <- openEdge[ids %in% annualFires$ids & pixelID %in% shortAnnDT$pixelID]
+        stopOpen <- openEdge[ids %in% annualFires$ids & pixelID %in% yearPix]
         if (NROW(stopOpen))
           stopArgs <- list(stopCells = crop$toCrop(stopOpen$pixelID),
                            stopEvent = match(stopOpen$ids, annualFires$ids), stopAt = 1L)
@@ -1045,7 +1045,7 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
         ## cells burned are those of the full probability vector, without building one per replicate.
         ## The arithmetic is that of the R link (linearLinkProb()), so the doubles are the same.
         lpCrop <- rep(NA_real_, crop$ncell)
-        inCrop <- crop$toCrop(shortAnnDT$pixelID)
+        inCrop <- crop$toCrop(yearPix)
         lpCrop[inCrop] <- linkIn$x
         spreadLink <- link
         spreadLinkPars <- linkIn$pars
@@ -1060,14 +1060,14 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
         }
       } else {
         spreadProbCrop <- numeric(crop$ncell)
-        spreadProbCrop[crop$toCrop(shortAnnDT$pixelID)] <- shortAnnDT$spreadProb
+        spreadProbCrop[crop$toCrop(yearPix)] <- spreadProb
         # if (any(cells[loci] == 0)) {
         spreadProbCrop[crop$toCrop(loci)] <- 1
         # }
       }
       if (SpaDES.core::anyPlotting(plot.it)) {
         ## the plotting code further down reads the landscape-length vector
-        cells[shortAnnDT$pixelID] <- shortAnnDT$spreadProb
+        cells[yearPix] <- spreadProb
         cells[loci] <- 1
       }
       ## No system.time() here. It defaulted to gcFirst = TRUE, so every fire year
@@ -1091,8 +1091,8 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
       ## The year effect is added on the logit of p, except with the powerLaw link, where it is added to the
       ## linear predictor x and p follows from it (p cannot pass p_c, so no year percolates).
       if (yearSpreadSD > 0 && !whole) {
-        pixCrop <- crop$toCrop(shortAnnDT$pixelID)
-        lp <- if (linearLink) linkIn$x else stats::qlogis(shortAnnDT$spreadProb)
+        pixCrop <- crop$toCrop(yearPix)
+        lp <- if (linearLink) linkIn$x else stats::qlogis(spreadProb)
         toP <- if (linearLink) function(z) linearLinkProb(z, link, linkIn$pars) else stats::plogis
         lociCrop <- crop$toCrop(loci)
       }
@@ -1144,13 +1144,13 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
         #   mai = c(0.2, 0.3, 0.4, 0.1)
         # )
         
-        lapply(colsToUse, function(cn) hist(shortAnnDT[[cn]], main = cn))
+        lapply(colsToUse, function(cn) hist(mat[, cn], main = cn))
         mtext(side = 3, "Histograms of distribution of rescaled variables", outer = TRUE, line = -1)
         if (runGates) hist(nonEdgeValues, main = "spreadProb")
-        sam <- sample(NROW(shortAnnDT), NROW(shortAnnDT) / 100)
-        val <- as.matrix(shortAnnDT[sam, ..colsToUse]) %*% covPars
+        sam <- sample(NROW(mat), NROW(mat) / 100)
+        val <- mat[sam, , drop = FALSE] %*% covPars
         # val <- mat[sam, ] %*% covPars
-        plot(val, shortAnnDT$spreadProb[sam],
+        plot(val, spreadProb[sam],
              pch = ".",
              main = paste0("logits: ", paste(round(logisticPars, 2), collapse = ", "))
         )
@@ -1471,12 +1471,7 @@ spreadProbFromIntegerCovs <- function(shortAnnDTx1000 = NULL, annDTx1000, nonAnn
 
   if (doAssertions) {
     assertCovariateRange(shortAnnDT, intersect(srcCols, spreadCovCols(colsToUse))) # the intercept is not a covariate
-    if (logisticPars[1] > maxFireSpread) {
-      warning(
-        "The first parameter of the logistic is > ", maxFireSpread, ".",
-        "The parameter should be lowered."
-      )
-    }
+    warnLogisticAboveMax(logisticPars, maxFireSpread)
   }
 
   ## Where an interaction's fuel was cleared (youngAge is non-zero), the interaction is 0: the rows are found
