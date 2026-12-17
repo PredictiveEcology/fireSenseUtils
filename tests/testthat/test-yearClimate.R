@@ -109,3 +109,13 @@ test_that("yearly means computed once over all years, then standardised over the
   ## standardising over all years first would have gone flat
   expect_true(all(spreadYearClimate(an) == 0))
 })
+
+test_that("fitYearClimateMeans() computes the raw yearly means only when a CRPS term needs them, and keeps a given z", {
+  an <- list(year2001 = data.table::data.table(pixelID = 1:3, CMDsm = c(1, 2, 3)),
+             year2002 = data.table::data.table(pixelID = 1:3, CMDsm = c(4, 5, 6)))
+  expect_null(fitYearClimateMeans(NULL, list(), an, "CMDsm"))                          # default weights: no term reads it
+  expect_equal(fitYearClimateMeans(NULL, list(climateSlope = 1), an, "CMDsm"), c(year2001 = 2, year2002 = 5))
+  expect_equal(fitYearClimateMeans(NULL, list(annualArea = 0.5), an, "CMDsm"), c(year2001 = 2, year2002 = 5))
+  given <- c(year2001 = -1, year2002 = 1)
+  expect_identical(fitYearClimateMeans(given, list(climateSlope = 1), an, "CMDsm"), given)
+})
