@@ -109,3 +109,146 @@ test_that("the logistic's ceiling warning is given at every evaluation, not only
     expect_warning(ydObjective(d, maxFireSpread = 0.28), "first parameter of the logistic")
   expect_no_warning(ydObjective(d, maxFireSpread = 0.28, doAssertions = FALSE))
 })
+
+
+## The cached design of a fire year holds the integer data, not the doubles of the model (yearDesign()): design column
+## j is a_j * x_j + b_j, so the linear predictor is sum_j (beta_j a_j) x_j plus a constant that designLinear() gives.
+## Nothing the objective computes may change by it. The reference is the design as it was cached before: the doubles,
+## as.matrix(spreadProbCovsOfYear()[, ..colsToUse]), with the intercept column.
+
+diPix <- 1:300
+diFixture <- function(seed = 5) {
+  set.seed(seed)
+  list(ann = data.table::data.table(pixelID = diPix, clim = sample(200:1000, 300, TRUE),
+                                    clim2 = sample(0:1000, 300, TRUE)),
+       nonAnn = list(`2000` = data.table::data.table(pixelID = diPix, fuel = sample(100:1000, 300, TRUE),
+                                                     fuel2 = sample(0:900, 300, TRUE),
+                                                     youngAge = as.integer(runif(300) < 0.2) * 1000L)))
+}
+diMinMax <- data.table::data.table(clim = c(0.1, 1.3), clim2 = c(0, 1), fuel = c(0.012, 1.02), fuel2 = c(0, 1), youngAge = c(0, 1))
+diCentre <- list(clim = 0.41, clim2 = 0.52, fuel = 0.33, fuel2 = 0.2, youngAge = 0.05)
+diMutex <- list(youngAge = c("fuel"))
+diCols <- c(spreadInterceptTxt, "clim", "clim2", "fuel", "fuel2", "youngAge", "clim:fuel", "fuel:fuel2")
+
+diDesign <- function(d, cols = diCols, covMinMax = diMinMax, covCentre = diCentre, mutex = diMutex) {
+  ydClear()
+  fireSenseUtils:::yearDesign("2004", data.table::copy(d$ann), data.table::copy(d$nonAnn), nonAnnualIndex(d$nonAnn),
+                              covMinMax, mutex, cols, TRUE, covCentre)
+}
+## the design as the doubles of the model, as before the integers
+diOld <- function(d, cols = diCols, covMinMax = diMinMax, covCentre = diCentre, mutex = diMutex) {
+  covs <- fireSenseUtils:::spreadProbCovsOfYear("2004", data.table::copy(d$ann), data.table::copy(d$nonAnn), nonAnnualIndex(d$nonAnn),
+                                                covMinMax, mutex, cols, TRUE, NULL, NULL, NULL, NULL, covCentre = covCentre)
+  as.matrix(covs[, ..cols])
+}
+diMaxDiff <- function(a, b) max(abs(as.numeric(a) - as.numeric(b)), na.rm = TRUE)
+
+test_that("the stored design is integers without the intercept, and puts back the design matrix", {
+  d <- diFixture()
+  des <- diDesign(d)
+  expect_true(is.integer(des$mat))
+  expect_identical(colnames(des$mat), c("clim", "clim2", "fuel", "fuel2", "youngAge"))
+  expect_identical(colnames(des$extra), c("clim:fuel", "fuel:fuel2"))
+  old <- diOld(d)
+  back <- fireSenseUtils:::designMatrix(des)
+  expect_identical(colnames(back), colnames(old))
+  expect_identical(back[, spreadInterceptTxt], old[, spreadInterceptTxt])
+  expect_identical(back[, c("clim:fuel", "fuel:fuel2")], old[, c("clim:fuel", "fuel:fuel2")])
+  ## the cleared cells are -centre, as before; the affine fold changes the last bits only
+  expect_lt(diMaxDiff(back, old), 1e-12)
+  expect_gt(sum(des$mat[, "youngAge"] > 0), 0L)
+  expect_true(all(back[des$mat[, "youngAge"] > 0, "fuel"] == old[des$mat[, "youngAge"] > 0, "fuel"] |
+                    abs(back[des$mat[, "youngAge"] > 0, "fuel"] + diCentre$fuel) < 1e-12))
+})
+
+test_that("a year whose columns are not integer data keeps its doubles, with the same results", {
+  d <- diFixture()
+  d$nonAnn[[1]]$fuel2 <- d$nonAnn[[1]]$fuel2 + 0.5
+  des <- diDesign(d)
+  expect_true(is.double(des$mat))
+  expect_equal(unname(des$a), rep(1, 5))
+  expect_lt(diMaxDiff(fireSenseUtils:::designMatrix(des), diOld(d)), 1e-15)
+  ## a zero of the mutually exclusive step that is no integer (covMinMax min * 1000 = 12.3) cannot be an integer either
+  mm <- data.table::copy(diMinMax); data.table::set(mm, NULL, "fuel", c(0.0123, 1.02))
+  des2 <- diDesign(diFixture(), covMinMax = mm)
+  expect_true(is.double(des2$mat))
+  expect_lt(diMaxDiff(fireSenseUtils:::designMatrix(des2), diOld(diFixture(), covMinMax = mm)), 1e-15)
+})
+
+## the spreadProb of the design as it was cached (doubles, intercept column) and as it is (integers, folded)
+diBoth <- function(d, covPars, climateRef = NULL, cols = diCols, ...) {
+  des <- diDesign(d, cols)
+  old <- diOld(d, cols)
+  lin <- fireSenseUtils:::designLinear(des, covPars, climateRef)
+  list(old = spreadProbFromCovs(old, ..., covPars = covPars, climateRef = climateRef),
+       new = spreadProbFromCovs(lin$mat, ..., covPars = lin$covPars, climateRef = lin$climateRef, offset = lin$offset))
+}
+
+test_that("spreadProb of every link and climate setting is that of the doubles", {
+  d <- diFixture()
+  b <- c(-0.7, 2, 1.5, -1.2, 0.8, -2, 1.1, -0.9)
+  ## climate refs are on the design scale (centred): clim, clim2
+  ref <- c(clim = 0.12, clim2 = -0.1)
+  worst <- 0
+  chk <- function(r) {
+    expect_equal(r$new, r$old, tolerance = 1e-12)
+    worst <<- max(worst, diMaxDiff(r$new, r$old))
+  }
+  chk(diBoth(d, b, logisticPars = c(0.27, 1, 1), lowerSpreadProb = 0.13))
+  chk(diBoth(d, b, logisticPars = c(0.27, 1, 1, -0.3), lowerSpreadProb = 0.13, link = "logistic3pUpper"))
+  chk(diBoth(d, b, ref, logisticPars = c(0.27, 1, 1), lowerSpreadProb = 0.13))
+  chk(diBoth(d, b, as.list(ref), logisticPars = c(0.27, 1, 1), lowerSpreadProb = 0.13))
+  for (lk in c("powerLaw", "powerLawSmooth")) {
+    chk(diBoth(d, b, logisticPars = c(0.27, 1, 1), lowerSpreadProb = 0.13, link = lk))
+    chk(diBoth(d, b, ref, logisticPars = c(0.2, 1, 1), lowerSpreadProb = 0.13, link = lk, powerLawPc50 = 0.3))
+    chk(diBoth(d, b, ref, logisticPars = c(0.2, 1, 1), lowerSpreadProb = 0.13, link = lk, powerLawPc50 = 0.3, climateAtRef = TRUE))
+  }
+  chk(diBoth(d, b, ref, logisticPars = c(0.3, 1, 1), lowerSpreadProb = 0.13, link = "powerLawSmooth", powerLawPc50 = 0.3,
+             activationIntercept = 1.2, lowerAsymptote = 0.13))
+  chk(diBoth(d, b, logisticPars = c(0.27, 1, 1), lowerSpreadProb = 0.13, link = "richards"))
+  ## no intercept, no interactions
+  chk(diBoth(d, b[2:6], cols = c("clim", "clim2", "fuel", "fuel2", "youngAge"), logisticPars = c(0.27, 1, 1), lowerSpreadProb = 0.13))
+  ## the null model: an intercept and nothing else
+  chk(diBoth(d, 0.4, cols = spreadInterceptTxt, logisticPars = c(0.27, 1, 1), lowerSpreadProb = 0.13))
+  message("max |spreadProb new - old| over these links: ", format(worst))
+})
+
+test_that("the objective is the same with the integer design as with the doubles it replaces", {
+  d <- ydFixture()
+  ## the objective as #282 had it: the doubles with an intercept column, and no folding
+  oldDesign <- function(yr, ann, nonAnn, ind, covMinMax, mutex, cols, doAssertions, covCentre) {
+    covs <- fireSenseUtils:::spreadProbCovsOfYear(yr, ann, nonAnn, ind, covMinMax, mutex, cols, doAssertions,
+                                                  NULL, NULL, NULL, NULL, covCentre = covCentre)
+    des <- new.env(); des$pixelID <- covs$pixelID; des$mat <- as.matrix(covs[, ..cols]); des
+  }
+  for (extra in list(list(), list(covCentre = list(cov = 0.3, cov2 = 0.4)),
+                     list(covMinMax = data.table::data.table(cov = c(0, 1.2), cov2 = c(0, 1)),
+                          covCentre = list(cov = 0.3, cov2 = 0.4)))) {
+    ydClear()
+    new <- do.call(ydObjective, c(list(d), extra))
+    ydClear()
+    old <- local({
+      local_mocked_bindings(
+        yearDesign = function(yr, annDTx1000, nonAnnualDTx1000, indexNonAnnual, covMinMax, mutuallyExclusive,
+                              colsToUse, doAssertions, covCentre = NULL)
+          oldDesign(yr, annDTx1000, nonAnnualDTx1000, indexNonAnnual, covMinMax, mutuallyExclusive, colsToUse,
+                    doAssertions, covCentre),
+        designLinear = function(design, covPars, climateRef = NULL)
+          list(mat = design$mat, covPars = covPars, climateRef = climateRef, offset = 0),
+        .package = "fireSenseUtils")
+      do.call(ydObjective, c(list(d), extra))
+    })
+    expect_equal(new, old, tolerance = 1e-12)
+    message("objective identical to the doubles: ", identical(new, old))
+  }
+})
+
+test_that("the integer design is smaller than the doubles it stands for", {
+  d <- diFixture()
+  des <- diDesign(d)
+  full <- diOld(d)
+  stored <- as.numeric(utils::object.size(des$mat) + utils::object.size(des$extra))
+  expect_lt(stored, as.numeric(utils::object.size(full)))
+  d1 <- diDesign(d, c(spreadInterceptTxt, "clim", "clim2", "fuel", "fuel2", "youngAge"))
+  expect_lt(as.numeric(utils::object.size(d1$mat)), 0.55 * as.numeric(utils::object.size(diOld(d, c(spreadInterceptTxt, "clim", "clim2", "fuel", "fuel2", "youngAge")))))
+})

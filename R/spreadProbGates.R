@@ -44,11 +44,12 @@ spreadProbGateTest <- function(spreadProb, ceiling, lowerSpreadProb, maxFireSpre
 #' @keywords internal
 spreadProbCovsOfYear <- function(yr, annDTx1000, nonAnnualDTx1000, indexNonAnnual, covMinMax,
                                  mutuallyExclusive, colsToUse, doAssertions, logisticPars, covPars,
-                                 maxFireSpread, lowerSpreadProb, covCentre = NULL) {
+                                 maxFireSpread, lowerSpreadProb, covCentre = NULL, keepIntegers = FALSE) {
   spreadProbFromIntegerCovs(
     shortAnnDTx1000 = NULL, annDTx1000, nonAnnualDTx1000,
     indexNonAnnual, yr, covMinMax, mutuallyExclusive, colsToUse,
-    doAssertions, logisticPars, covPars, maxFireSpread, lowerSpreadProb, covCentre = covCentre
+    doAssertions, logisticPars, covPars, maxFireSpread, lowerSpreadProb, covCentre = covCentre,
+    keepIntegers = keepIntegers
   )
 }
 
@@ -238,26 +239,30 @@ spreadClimateRef <- function(annualDTx1000, nonAnnualDTx1000, formulaToFit, covM
 #' @param activationIntercept `NULL` (default), or with `climateRef`, `powerLawPc50` and `link = "powerLawSmooth"` the
 #'   fitted intercept of `spreadClimate = "activation"`: fuel sets each pixel's ceiling and climate is the linear
 #'   predictor ([spreadLinkInputs()]).
+#' @param offset A number, or a vector with one value per row of `mat`, added to the linear predictor of the columns
+#'   that are not climate: the part of it that `mat` does not carry ([designLinear()]). Default 0.
 #' @return A one-column numeric matrix, one value per row of `mat` (as [logisticAll()]).
 #' @export
 spreadProbFromCovs <- function(mat, logisticPars, covPars, lowerSpreadProb, link = NULL, climateRef = NULL,
                                climateAtRef = FALSE, powerLawGamma = spreadPowerLawGamma,
                                powerLawShape = spreadPowerLawShape, lowerAsymptote = spreadProbFloor,
-                               richardsNu = spreadRichardsNu, powerLawPc50 = NULL, activationIntercept = NULL) {
+                               richardsNu = spreadRichardsNu, powerLawPc50 = NULL, activationIntercept = NULL,
+                               offset = 0) {
   ## an activation with another link is refused there
   if (any(link %in% spreadLinearLinks) || !is.null(activationIntercept)) {
     inputs <- spreadLinkInputs(mat, logisticPars, covPars, lowerSpreadProb, link, climateRef, powerLawPc50,
                                powerLawGamma, powerLawShape, lowerAsymptote, richardsNu, climateAtRef,
-                               activationIntercept)
+                               activationIntercept, offset = offset)
     return(linearLinkProb(inputs$x, link, inputs$pars))
   }
   if (is.null(climateRef) || !length(climateRef))
     ## no climate to take out of the ceiling: the link of the whole linear predictor
     return(logisticAll(logisticPars, mat = mat, covPars, lowerSpreadProb, link = link, gamma = powerLawGamma,
-                      shape = powerLawShape, lowerAsymptote = lowerAsymptote, richardsNu = richardsNu))
+                      shape = powerLawShape, lowerAsymptote = lowerAsymptote, richardsNu = richardsNu,
+                      offset = offset))
   split <- spreadClimateSplit(mat, climateRef, covPars, shift = !isTRUE(climateAtRef))
   p0 <- logisticAll(logisticPars, mat = mat[, !split$isClim, drop = FALSE], covPars[!split$isClim], lowerSpreadProb,
-                    link = link)
+                    link = link, offset = offset)
   if (isTRUE(climateAtRef)) return(p0)
   stats::plogis(stats::qlogis(p0) + split$shift)
 }
@@ -307,13 +312,14 @@ spreadClimateSplit <- function(mat, climateRef, covPars, shift = TRUE) {
 #'   non-climate columns and the vector `pars` with `pc = pc0`; with `activationIntercept`, `x = activationIntercept`.
 #' @param activationIntercept `NULL` (default), or the fitted `x` at the reference climate of `spreadClimate =
 #'   "activation"` ([activationInterceptTxt]); needs `climateRef`.
+#' @param offset As for [spreadProbFromCovs()]; added to `x` (and to the linear predictor of the non-climate columns).
 #' @return A list: `x`, a numeric vector, one per row of `mat`; `pars`, a named vector as [linearLinkPars()] gives, or with
 #'   `climateRef` a matrix with one row per row of `mat` and the columns [spreadLinkParNames] gives for `link`.
 #' @export
 spreadLinkInputs <- function(mat, logisticPars, covPars, lowerSpreadProb, link, climateRef = NULL, powerLawPc50 = NULL,
                              powerLawGamma = spreadPowerLawGamma, powerLawShape = spreadPowerLawShape,
                              lowerAsymptote = spreadProbFloor, richardsNu = spreadRichardsNu, climateAtRef = FALSE,
-                             activationIntercept = NULL) {
+                             activationIntercept = NULL, offset = 0) {
   if (!any(link %in% spreadLinearLinks))
     stop("spreadLinkInputs(): `link` must be one of ", paste(dQuote(spreadLinearLinks, FALSE), collapse = ", "),
          "; got ", dQuote(link, FALSE), call. = FALSE)
@@ -323,7 +329,7 @@ spreadLinkInputs <- function(mat, logisticPars, covPars, lowerSpreadProb, link, 
   pc0 <- logisticPars[[1L]]
   pars <- linearLinkPars(link, pc0, powerLawGamma, lowerSpreadProb, powerLawShape, lowerAsymptote, richardsNu)
   if (is.null(climateRef) || !length(climateRef))
-    return(list(x = as.vector(mat %*% covPars), pars = pars))
+    return(list(x = as.vector(linearPredictor(mat, covPars, offset)), pars = pars))
   if (!any(link %in% spreadPowerLawLinks))
     stop("spreadLinkInputs(): climate in the ceiling (`climateRef`) needs a power-law link (",
          paste(dQuote(spreadPowerLawLinks, FALSE), collapse = ", "), "); got ", dQuote(link, FALSE), call. = FALSE)
@@ -339,7 +345,7 @@ spreadLinkInputs <- function(mat, logisticPars, covPars, lowerSpreadProb, link, 
          "); with climate in the ceiling bound it by powerLawPcBounds(climateCeiling = TRUE)", call. = FALSE)
   split <- spreadClimateSplit(mat, climateRef, covPars, shift = !isTRUE(climateAtRef))
   ## the linear predictor of the non-climate columns: x of the ceiling, eta (the fuel potential) of the activation
-  lpOther <- as.vector(mat[, !split$isClim, drop = FALSE] %*% covPars[!split$isClim])
+  lpOther <- as.vector(linearPredictor(mat[, !split$isClim, drop = FALSE], covPars[!split$isClim], offset))
   ## the climate columns left out: p at the reference climate, with pc = pc0
   if (isTRUE(climateAtRef) && !activation) return(list(x = lpOther, pars = pars))
   noPars <- anyNA(pars[names(pars) != "pc"])   # `pc` is set below; the others are one value for every row

@@ -17,7 +17,8 @@ spreadLinkInputs(
   lowerAsymptote = spreadProbFloor,
   richardsNu = spreadRichardsNu,
   climateAtRef = FALSE,
-  activationIntercept = NULL
+  activationIntercept = NULL,
+  offset = 0
 )
 }
 \arguments{
@@ -44,6 +45,8 @@ scale of \code{mat} (\code{\link[=spreadClimateRef]{spreadClimateRef()}}). Every
 non-climate columns and the vector \code{pars} with \code{pc = pc0}; with \code{activationIntercept}, \code{x = activationIntercept}.}
 
 \item{activationIntercept}{\code{NULL} (default), or the fitted \code{x} at the reference climate of \code{spreadClimate = "activation"} (\link{activationInterceptTxt}); needs \code{climateRef}.}
+
+\item{offset}{As for \code{\link[=spreadProbFromCovs]{spreadProbFromCovs()}}; added to \code{x} (and to the linear predictor of the non-climate columns).}
 }
 \value{
 A list: \code{x}, a numeric vector, one per row of \code{mat}; \code{pars}, a named vector as \code{\link[=linearLinkPars]{linearLinkPars()}} gives, or with

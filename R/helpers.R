@@ -19,7 +19,7 @@
 #'   named `upperTail1` is always `logistic3pUpper`, whatever its length.
 #' @param mat Numeric matrix of covariate values, one row per observation.
 #' @param covPars Numeric vector of covariate coefficients (same length as
-#'   `ncol(mat)`); `mat %*% covPars` forms the linear predictor.
+#'   `ncol(mat)`); `mat %*% covPars + offset` forms the linear predictor.
 #' @param lowerSpreadProb Numeric scalar in `[0, 1]`. The lower asymptote
 #'   (`par1`) used for the 2- and 3-parameter forms.
 #' @param link `NULL` (the default) to choose the form from `logisticPars` as above,
@@ -33,6 +33,8 @@
 #' @param lowerAsymptote The lower asymptote `L` of the `"powerLawSmooth"` and `"richards"` links ([powerLawSmoothLink()],
 #'   [richardsLink()]), [spreadLowerAsymptoteMin] `<= L <= spreadProbFloor` ([checkLinkParams()]); default [spreadProbFloor]; not used by the other links.
 #' @param richardsNu The `"richards"` link's `nu` ([richardsLink()]); default [spreadRichardsNu]; not used by the other links.
+#' @param offset A number, or a vector with one value per row of `mat`, added to the linear predictor: the part of it
+#'   that `mat` does not carry (the intercept, and what [designLinear()] folds out of an integer `mat`). Default 0.
 #'
 #' @return Numeric vector of logistic values; same length as `x` (or
 #'   `nrow(mat)` for `logisticAll`).
@@ -101,27 +103,46 @@ logistic2p <- function(x, par, par1 = 0.1, par4 = 0.5) {
 #' @export
 #' @rdname logistic
 logisticAll <- function(logisticPars, mat, covPars, lowerSpreadProb, link = NULL, gamma = spreadPowerLawGamma,
-                        shape = spreadPowerLawShape, lowerAsymptote = spreadProbFloor, richardsNu = spreadRichardsNu) {
+                        shape = spreadPowerLawShape, lowerAsymptote = spreadProbFloor, richardsNu = spreadRichardsNu,
+                        offset = 0) {
   if (is.null(link) && "upperTail1" %in% names(logisticPars)) link <- "logistic3pUpper"
   if (!is.null(link)) {
     link <- match.arg(link, c("logistic3pUpper", spreadLinearLinks))
     if (link %in% spreadLinearLinks) {
       inputs <- spreadLinkInputs(mat, logisticPars, covPars, lowerSpreadProb, link, powerLawGamma = gamma,
-                                 powerLawShape = shape, lowerAsymptote = lowerAsymptote, richardsNu = richardsNu)
+                                 powerLawShape = shape, lowerAsymptote = lowerAsymptote, richardsNu = richardsNu,
+                                 offset = offset)
       return(linearLinkProb(inputs$x, link, inputs$pars))
     }
-    return(logistic3pUpper(mat %*% covPars, logisticPars, par1 = lowerSpreadProb))
+    return(logistic3pUpper(linearPredictor(mat, covPars, offset), logisticPars, par1 = lowerSpreadProb))
   }
   if (length(logisticPars) == 4) {
     stop("logistic with 4 parameters not tested yet")
-    logistic4p(mat %*% covPars, logisticPars)
+    logistic4p(linearPredictor(mat, covPars, offset), logisticPars)
   } else if (length(logisticPars) == 3) {
-    logistic3p(mat %*% covPars, logisticPars, par1 = lowerSpreadProb)
+    logistic3p(linearPredictor(mat, covPars, offset), logisticPars, par1 = lowerSpreadProb)
   } else if (length(logisticPars) == 2) {
-    logistic2p(mat %*% covPars, logisticPars, par1 = lowerSpreadProb)
+    logistic2p(linearPredictor(mat, covPars, offset), logisticPars, par1 = lowerSpreadProb)
   }
 }
 
+
+#' The linear predictor, `mat %*% covPars + offset`, of a design matrix that may be integer
+#'
+#' An integer `mat` (what [yearDesign()] keeps) is multiplied column by column: `%*%` would make a double copy of the
+#' whole matrix at every call.
+#'
+#' @param mat,covPars,offset As for [logisticAll()].
+#' @return A one-column matrix, one row per row of `mat`.
+#' @keywords internal
+linearPredictor <- function(mat, covPars, offset = 0) {
+  x <- if (is.integer(mat)) {
+    lp <- numeric(nrow(mat))
+    for (j in seq_len(ncol(mat))) lp <- lp + covPars[j] * mat[, j]
+    matrix(lp, ncol = 1L)
+  } else mat %*% covPars
+  if (identical(offset, 0)) x else x + offset
+}
 
 #' The power-law spread link
 #'
