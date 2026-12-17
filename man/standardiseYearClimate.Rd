@@ -4,18 +4,21 @@
 \alias{standardiseYearClimate}
 \title{Standardise the yearly climate of a fit}
 \usage{
-standardiseYearClimate(x, center = mean(x), scale = stats::sd(x))
+standardiseYearClimate(x, center = mean(x), scale = powerOf10Scale(x))
 }
 \arguments{
 \item{x}{Numeric: the yearly means of a climate covariate over the fit years.}
 
-\item{center, scale}{Default the mean and standard deviation of \code{x}.}
+\item{center, scale}{Default the mean of \code{x} and its \code{\link[=powerOf10Scale]{powerOf10Scale()}}.}
 }
 \value{
 A numeric vector like \code{x}.
 }
 \description{
-\code{(x - center) / scale}, names kept; all 0 if \code{scale} is 0 or not finite (the years do not differ). The one
-standardisation of the year climate for the spread objective (\code{\link[=spreadYearClimate]{spreadYearClimate()}}) and the ignition and
-escape year terms.
+\code{(x - center) / scale}, names kept; all 0 if \code{scale} is 0 or not finite. The one standardisation of the year
+climate for the spread objective (\code{\link[=spreadYearClimate]{spreadYearClimate()}}) and the ignition and escape year terms. The scale is
+the automatic power of 10 of the yearly means (\code{\link[=powerOf10Scale]{powerOf10Scale()}}), not their standard deviation: a slope is
+then "per 100 mm of CMDsm", the same in every study area and unchanged by an added year. The centre is the
+mean of the fit years, so \code{z} is the distance from the period's mean in those units. \code{z} is no longer in units
+of one sd, so the floor of \code{\link[=annualYearWeights]{annualYearWeights()}} (0.25, tuned for sd units) means something else.
 }

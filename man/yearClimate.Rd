@@ -43,7 +43,7 @@ With \code{shape = "capped"} it is \code{list(variable, center, scale, shape, be
 \code{fireSense_ignitionFit} can scale each year's expected ignitions, and separately its expected escapes, by \code{exp(beta * z_y) / norm}, with \code{beta >= 0}
 and \code{z_y} the standardised yearly mean of one climate covariate over the ELF (by default summer CMD,
 \code{"CMDsm"}). The fit stores \code{list(variable, center, scale, beta, norm)} (\code{yearClimate}): \code{center} and \code{scale} are
-the mean and sd of the yearly means over the fit years, and \code{norm} is the mean of \code{exp(beta * z_y)} over the fit
+the mean and the power-of-10 scale (\code{\link[=powerOf10Scale]{powerOf10Scale()}}) of the yearly means over the fit years, and \code{norm} is the mean of \code{exp(beta * z_y)} over the fit
 years, so the multiplier averages 1 over them. \code{fireSense_ignitionPredict} applies it. These functions are the
 one place the definition lives: the yearly mean is the same unweighted mean over the same rows (core pixels, with
 the variable) in the fit and in the prediction, provided both covariate tables carry \code{coreFraction} from \code{\link[=addCoreFraction]{addCoreFraction()}}.

@@ -20,6 +20,7 @@ precipitation in mm, 0-100. Spans are round decimal numbers, so a coefficient is
 afterwards; the rescaling is linear, so values outside a span are fine. The values are
 provisional: the four moisture-deficit variables are 0-100 for now, to be replaced after the \code{cumMDC}
 values have been checked, and \code{Tmaxsm} and \code{PPTsm} are first guesses.
-A climate covariate selected for the spread fit that is not in this table stops the fit; add its range
-here.
+\strong{Deprecated.} \code{fireSense_spreadFit} no longer reads this table: a climate covariate is rescaled by the
+automatic power of 10 of its data (\code{\link[=powerOf10Scale]{powerOf10Scale()}}), so a new climate variable needs no entry here. The
+table is kept for code that still names it, and as a \code{covFixedRange} a user can still pass.
 }

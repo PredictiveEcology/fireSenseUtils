@@ -841,7 +841,7 @@ rescaleCovariates <- function(formula, covariates, rescaleVars, modelAlgorithm) 
       needRescale <- sapply(rescalers, FUN = function(x) !SpaDES.tools::inRange(x, 0, 10))
       cols <- names(rescalers)[which(needRescale)]
       message("rescaling the following variables: ", paste(cols, collapse = ", "))
-      ignitionRescalers <- 10^(floor(log10(abs(rescalers[cols])))) # if range is 0,1, need + 1
+      ignitionRescalers <- vapply(rescalers[cols], powerOf10Scale, numeric(1)) # if range is 0,1, need + 1
       covariates <- rescaleVarsByMagnitude(covariates, ignitionRescalers)
     } else {
       

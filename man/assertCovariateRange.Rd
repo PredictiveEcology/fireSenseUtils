@@ -20,5 +20,7 @@ convention of the log-biomass parameterisation, not a requirement of the objecti
 function: covariates enter only through \code{exp(mat \%*\% covPars)} inside \code{\link[=logistic3p]{logistic3p()}},
 which saturates gracefully (\code{exp(Inf)^(-b)} is \code{0}, giving \code{maxAsymptote}) and never
 produces \code{NaN}. Fuel covariates expressed as \code{biomass / 1e4} legitimately exceed 1,
-so only non-negativity and finiteness are enforced.
+so only finiteness is enforced. Non-negativity was enforced too, until covariates were rescaled by their
+power of 10 (\code{\link[=powerOf10Scale]{powerOf10Scale()}}) rather than shifted to start at 0: a signed climate term (a deviation
+from the year's median, a temperature below 0) is negative after rescaling, and that is correct.
 }

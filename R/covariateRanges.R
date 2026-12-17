@@ -1,3 +1,29 @@
+#' The automatic power-of-10 scale of a continuous variable
+#'
+#' The one rule that scales every continuous covariate and the year climate in fireSense:
+#' `10^floor(log10(max(abs(x))))`, the largest power of 10 not above the largest absolute value. A variable
+#' that reaches 350 is divided by 100 (its rescaled values go up to 3.5), one that reaches 4.2 by 1, one that
+#' reaches 0.3 by 0.1. It is a power of 10, not the data's range or sd, so a coefficient means "per 100 mm of
+#' CMDsm" in every study area and does not change when years are added; and it needs no table of variables.
+#' The floor (not the ceiling) is the rule the ignition data have always used: rescaled values then lie in
+#' `[0, 10)` for a non-negative variable, not in `[0, 1]`. The maximum is taken over the absolute values, so a
+#' variable with large negative values is scaled by them too. `NA` and non-finite values are ignored; an `x`
+#' that is empty, all zero or has no finite value has no magnitude and gets 1.
+#'
+#' @param x numeric: the values of one variable.
+#' @return a single positive power of 10 (`1` when `x` has no finite non-zero value).
+#' @export
+#' @examples
+#' powerOf10Scale(c(12, 350, 80))  # 100
+#' powerOf10Scale(c(-2500, 10))    # 1000
+#' powerOf10Scale(0.3)             # 0.1
+#' powerOf10Scale(c(0, NA))        # 1
+powerOf10Scale <- function(x) {
+  m <- suppressWarnings(max(abs(x[is.finite(x)])))
+  if (!is.finite(m) || m == 0) return(1)
+  10^floor(log10(m))
+}
+
 #' Fixed ranges of the spread covariates
 #'
 #' `climateCovRanges` is the one table of fixed `c(min, max)` ranges, one per climate variable of the
@@ -10,8 +36,9 @@
 #' afterwards; the rescaling is linear, so values outside a span are fine. The values are
 #' provisional: the four moisture-deficit variables are 0-100 for now, to be replaced after the `cumMDC`
 #' values have been checked, and `Tmaxsm` and `PPTsm` are first guesses.
-#' A climate covariate selected for the spread fit that is not in this table stops the fit; add its range
-#' here.
+#' **Deprecated.** `fireSense_spreadFit` no longer reads this table: a climate covariate is rescaled by the
+#' automatic power of 10 of its data ([powerOf10Scale()]), so a new climate variable needs no entry here. The
+#' table is kept for code that still names it, and as a `covFixedRange` a user can still pass.
 #'
 #' @format A named list of `c(min, max)`.
 #' @export

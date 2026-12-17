@@ -256,20 +256,20 @@ test_that("spreadYearClimate() is the yearly mean of the named covariate (defaul
     data.table::data.table(pixelID = 1:4, CMDsm = m + c(-1L, 1L, -2L, 2L), other = 5L)), yrs)
   z <- spreadYearClimate(an)                                          # default "CMDsm"
   expect_named(z, yrs)
-  expect_equal(mean(z), 0); expect_equal(stats::sd(z), 1)
-  expect_equal(unname(z), as.numeric(scale(c(1000, 2000, 6000))))
+  expect_equal(mean(z), 0)
+  expect_equal(unname(z), (c(1000, 2000, 6000) - 3000) / 1000)  # centre = fit-years mean, scale = power of 10 of the means
   expect_equal(spreadYearClimate(an, "CMD_sm"), z)                    # underscores ignored, as the ignition term
-  expect_equal(unname(spreadYearClimate(an, years = yrs[2:3])), c(-1, 1) / sqrt(2))
+  expect_equal(unname(spreadYearClimate(an, years = yrs[2:3])), c(-2000, 2000) / 1000)
   expect_null(spreadYearClimate(an, "CMDsp"))                         # in neither source
   ## not in the spread data: the ignition fit's covariates, by year number, core rows only (yearClimateMeans())
   ign <- data.frame(year = rep(2001:2003, each = 3), CMDsp = c(1, 2, 3, 10, 20, 30, 5, 5, 5),
                     coreFraction = rep(c(1, 1, 0), 3))
   zi <- spreadYearClimate(an, "CMDsp", covariates = ign)
   expect_named(zi, yrs)
-  expect_equal(unname(zi), as.numeric(scale(c(1.5, 15, 5))))
+  expect_equal(unname(zi), (c(1.5, 15, 5) - mean(c(1.5, 15, 5))) / 10)
   ## the same function the ignition term uses
   m <- yearClimateMeans(ign, "CMDsp")
-  expect_equal(unname(zi), as.numeric(scale(m$mean)))
+  expect_equal(unname(zi), standardiseYearClimate(m$mean))
   expect_null(spreadYearClimate(an, "CMDsp", covariates = ign[, c("year", "coreFraction")]))
 })
 
@@ -339,11 +339,12 @@ test_that(".objfunSpreadFit(): the year climate is annualClimateCovariate, or ye
   ## and a column named as the covariate gives the same as that z
   mc <- list(data.table::data.table(MyClim = 10L), data.table::data.table(MyClim = 30L))
   expect_equal(ob(mc, annualClimateCovariate = "MyClim")[["crpsClimateSlope"]],
-               ob(none, yearClimateZ = c(`2004` = -1, `2005` = 1) / sqrt(2))[["crpsClimateSlope"]])
+               ob(none, yearClimateZ = c(`2004` = -1, `2005` = 1))[["crpsClimateSlope"]])
 })
 
-test_that("a given yearClimateZ is standardised again over the fit years", {
-  expect_equal(standardiseYearClimate(c(a = 1, b = 3)), c(a = -1, b = 1) / sqrt(2))
+test_that("a given yearClimateZ is standardised again over the fit years: centred, scaled by a power of 10", {
+  expect_equal(standardiseYearClimate(c(a = 1, b = 3)), c(a = -1, b = 1))
+  expect_equal(standardiseYearClimate(c(a = 150, b = 350)), c(a = -1, b = 1))      # scale 100, not sd = 141
   expect_equal(standardiseYearClimate(c(a = 2, b = 2)), c(a = 0, b = 0))
 })
 
@@ -352,5 +353,5 @@ test_that("annualYearWeights(type =) and standardiseYearClimate(center, scale) a
   expect_equal(fireSenseUtils::annualYearWeights(c(a = 1, b = -3), type = "equal"), c(1, 1))
   expect_equal(mean(fireSenseUtils::annualYearWeights(c(a = 0.1, b = -3, c = 1), "climate")), 1)
   expect_equal(fireSenseUtils::standardiseYearClimate(c(a = 1, b = 5), center = 1, scale = 2), c(a = 0, b = 2))
-  expect_equal(fireSenseUtils::standardiseYearClimate(c(a = 1, b = 3)), c(a = -1, b = 1) / sqrt(2))
+  expect_equal(fireSenseUtils::standardiseYearClimate(c(a = 150, b = 350)), c(a = -1, b = 1))
 })

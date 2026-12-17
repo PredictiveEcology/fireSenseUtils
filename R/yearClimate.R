@@ -3,7 +3,7 @@
 #' `fireSense_ignitionFit` can scale each year's expected ignitions, and separately its expected escapes, by `exp(beta * z_y) / norm`, with `beta >= 0`
 #' and `z_y` the standardised yearly mean of one climate covariate over the ELF (by default summer CMD,
 #' `"CMDsm"`). The fit stores `list(variable, center, scale, beta, norm)` (`yearClimate`): `center` and `scale` are
-#' the mean and sd of the yearly means over the fit years, and `norm` is the mean of `exp(beta * z_y)` over the fit
+#' the mean and the power-of-10 scale ([powerOf10Scale()]) of the yearly means over the fit years, and `norm` is the mean of `exp(beta * z_y)` over the fit
 #' years, so the multiplier averages 1 over them. `fireSense_ignitionPredict` applies it. These functions are the
 #' one place the definition lives: the yearly mean is the same unweighted mean over the same rows (core pixels, with
 #' the variable) in the fit and in the prediction, provided both covariate tables carry `coreFraction` from [addCoreFraction()].
@@ -76,7 +76,7 @@ yearClimateMultiplier <- function(yearClimate, yearMean) {
 #' The standardised climate of each fit year of a spread fit
 #'
 #' The yearly mean of one climate covariate over the fit years ([yearClimateMeans()]), standardised over the fit
-#' years: `(mean - mean(means)) / sd(means)`. The covariate is the one the ignition year-climate term and the
+#' years ([standardiseYearClimate()]): `(mean - mean(means)) / powerOf10Scale(means)`. The covariate is the one the ignition year-climate term and the
 #' hindcast validation use (`"CMDsm"`), not whichever climate covariate the spread formula has. It is taken from
 #' the spread data (`annualDTx1000`) when it is a column there, else from `covariates`, the table the ignition fit
 #' reads (`year`, the climate columns and, if present, `coreFraction`; [yearClimateMeans()] averages its core rows).
@@ -86,7 +86,7 @@ yearClimateMultiplier <- function(yearClimate, yearMean) {
 #' @param years The fit years (character, names of `annualDTx1000`; a leading non-digit prefix such as `"year"`
 #'   is dropped to match `covariates$year`); default all of `annualDTx1000`.
 #' @param covariates `NULL`, or the ignition covariates table, used when `variable` is not in `annualDTx1000`.
-#' @return A named numeric (by year), with mean 0 and sd 1 (all 0 if the years do not differ); `NULL` if `variable`
+#' @return A named numeric (by year), with mean 0, in units of the power of 10 of the yearly means (all 0 if the years do not differ); `NULL` if `variable`
 #'   is in neither source.
 #' @export
 spreadYearClimate <- function(annualDTx1000, variable = "CMDsm", years = names(annualDTx1000), covariates = NULL) {
@@ -106,15 +106,18 @@ spreadYearClimate <- function(annualDTx1000, variable = "CMDsm", years = names(a
 
 #' Standardise the yearly climate of a fit
 #'
-#' `(x - center) / scale`, names kept; all 0 if `scale` is 0 or not finite (the years do not differ). The one
-#' standardisation of the year climate for the spread objective ([spreadYearClimate()]) and the ignition and
-#' escape year terms.
+#' `(x - center) / scale`, names kept; all 0 if `scale` is 0 or not finite. The one standardisation of the year
+#' climate for the spread objective ([spreadYearClimate()]) and the ignition and escape year terms. The scale is
+#' the automatic power of 10 of the yearly means ([powerOf10Scale()]), not their standard deviation: a slope is
+#' then "per 100 mm of CMDsm", the same in every study area and unchanged by an added year. The centre is the
+#' mean of the fit years, so `z` is the distance from the period's mean in those units. `z` is no longer in units
+#' of one sd, so the floor of [annualYearWeights()] (0.25, tuned for sd units) means something else.
 #'
 #' @param x Numeric: the yearly means of a climate covariate over the fit years.
-#' @param center,scale Default the mean and standard deviation of `x`.
+#' @param center,scale Default the mean of `x` and its [powerOf10Scale()].
 #' @return A numeric vector like `x`.
 #' @export
-standardiseYearClimate <- function(x, center = mean(x), scale = stats::sd(x)) {
+standardiseYearClimate <- function(x, center = mean(x), scale = powerOf10Scale(x)) {
   x[] <- if (is.finite(scale) && scale > 0) (x - center) / scale else 0
   x
 }

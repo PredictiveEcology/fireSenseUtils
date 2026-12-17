@@ -99,8 +99,9 @@ and \code{ids} (a unique identifier per fire). Restricts the set of pixels
 used when fitting and scoring spread.}
 
 \item{covMinMax}{This is a 2 row by multiple column data.frame indicating
-the minimum and maximum values of the original covariate data values.
-These will be used to rescale the covariates internally so that they are all between 0 and 1.
+the values of the original covariate data that map to 0 and 1 (\code{(x - min) / (max - min)}; not clamped, so a
+covariate can be above 1, or negative: the module gives \code{c(0, powerOf10Scale(x))}, \code{\link[=powerOf10Scale]{powerOf10Scale()}}).
+These will be used to rescale the covariates internally.
 It is important to not simply rescale internally here because only 1 year is run at a time;
 all years must be rescaled for a given covariate by the same amount.}
 

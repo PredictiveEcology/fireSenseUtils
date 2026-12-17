@@ -22,12 +22,12 @@ is dropped to match \code{covariates$year}); default all of \code{annualDTx1000}
 \item{covariates}{\code{NULL}, or the ignition covariates table, used when \code{variable} is not in \code{annualDTx1000}.}
 }
 \value{
-A named numeric (by year), with mean 0 and sd 1 (all 0 if the years do not differ); \code{NULL} if \code{variable}
+A named numeric (by year), with mean 0, in units of the power of 10 of the yearly means (all 0 if the years do not differ); \code{NULL} if \code{variable}
 is in neither source.
 }
 \description{
 The yearly mean of one climate covariate over the fit years (\code{\link[=yearClimateMeans]{yearClimateMeans()}}), standardised over the fit
-years: \code{(mean - mean(means)) / sd(means)}. The covariate is the one the ignition year-climate term and the
+years (\code{\link[=standardiseYearClimate]{standardiseYearClimate()}}): \code{(mean - mean(means)) / powerOf10Scale(means)}. The covariate is the one the ignition year-climate term and the
 hindcast validation use (\code{"CMDsm"}), not whichever climate covariate the spread formula has. It is taken from
 the spread data (\code{annualDTx1000}) when it is a column there, else from \code{covariates}, the table the ignition fit
 reads (\code{year}, the climate columns and, if present, \code{coreFraction}; \code{\link[=yearClimateMeans]{yearClimateMeans()}} averages its core rows).

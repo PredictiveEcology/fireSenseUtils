@@ -78,7 +78,9 @@ chk_duplicatedStartPixels <- function(cells, size) {
 #' function: covariates enter only through `exp(mat %*% covPars)` inside [logistic3p()],
 #' which saturates gracefully (`exp(Inf)^(-b)` is `0`, giving `maxAsymptote`) and never
 #' produces `NaN`. Fuel covariates expressed as `biomass / 1e4` legitimately exceed 1,
-#' so only non-negativity and finiteness are enforced.
+#' so only finiteness is enforced. Non-negativity was enforced too, until covariates were rescaled by their
+#' power of 10 ([powerOf10Scale()]) rather than shifted to start at 0: a signed climate term (a deviation
+#' from the year's median, a temperature below 0) is negative after rescaling, and that is correct.
 #'
 #' @param dt A `data.table` of rescaled covariates.
 #' @param colsToUse Character vector of covariate column names to check.
@@ -87,9 +89,9 @@ chk_duplicatedStartPixels <- function(cells, size) {
 #' @export
 assertCovariateRange <- function(dt, colsToUse) {
   vals <- dt[, ..colsToUse]
-  bad <- vapply(vals, function(x) any(!is.finite(x)) || any(round(x, 3) < 0), logical(1))
+  bad <- vapply(vals, function(x) any(!is.finite(x)), logical(1))
   if (any(bad)) {
-    stop("Covariates must be non-negative and finite; these are not: ",
+    stop("Covariates must be finite; these are not: ",
          paste(colsToUse[bad], collapse = ", "))
   }
   invisible(TRUE)
