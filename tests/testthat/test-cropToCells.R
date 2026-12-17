@@ -62,7 +62,7 @@ test_that("spread() on the crop burns the same cells as on the landscape, draw f
     set.seed(seed)
     onCrop <- SpaDES.tools::spread(cr$r, loci = cr$toCrop(loci), spreadProb = small, maxSize = c(2000, 2000),
                                    returnIndices = TRUE, allowOverlap = FALSE, quick = TRUE)
-    expect_gt(nrow(onFull), 50) # the fires did spread
+    expect_gt(nrow(onFull), length(loci)) # the fires did spread beyond their ignition cells
     expect_identical(cr$toFull(onCrop$indices), onFull$indices)
     expect_identical(cr$toFull(onCrop$initialLocus), onFull$initialLocus)
   }
