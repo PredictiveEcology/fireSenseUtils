@@ -33,8 +33,12 @@ jobs:
       dependencies: '"all"'
       ## Legs beyond the org default 8. These still work and are
       ## deliberate back-compat coverage, so they are preserved.
+      ## R 4.3 is the floor in DESCRIPTION: keep the two in step (ubuntu has binaries for it).
       extra-config: |
-        [{"config": {"os": "ubuntu-latest", "nosuggests": false, "r": "oldrel-2"}}, {"config": {"os": "windows-latest", "nosuggests": false, "r": "oldrel-2"}}]
+        [{"config": {"os": "ubuntu-latest", "nosuggests": false, "r": "oldrel-2"}}, {"config": {"os": "windows-latest", "nosuggests": false, "r": "oldrel-2"}}, {"config": {"os": "ubuntu-latest", "nosuggests": false, "r": "4.3"}}]
+      ## A merge into development runs only ubuntu-latest (release): the code already
+      ## passed the full matrix on its pull request. Saves runners.
+      reduced-matrix-on-push-to: development
       ## A PR with a `Depends-on: owner/repo#N` line: install that unmerged PR with its
       ## version raised by one (the post-merge bump), wait until its checks are green,
       ## and run release on ubuntu/windows/macOS only while it is still open.
