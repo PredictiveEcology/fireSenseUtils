@@ -17,7 +17,8 @@ spreadProbFromCovs(
   lowerAsymptote = spreadProbFloor,
   richardsNu = spreadRichardsNu,
   powerLawPc50 = NULL,
-  activationIntercept = NULL
+  activationIntercept = NULL,
+  offset = 0
 )
 }
 \arguments{
@@ -48,6 +49,9 @@ it puts climate in the ceiling (\code{\link[=spreadLinkInputs]{spreadLinkInputs(
 \item{activationIntercept}{\code{NULL} (default), or with \code{climateRef}, \code{powerLawPc50} and \code{link = "powerLawSmooth"} the
 fitted intercept of \code{spreadClimate = "activation"}: fuel sets each pixel's ceiling and climate is the linear
 predictor (\code{\link[=spreadLinkInputs]{spreadLinkInputs()}}).}
+
+\item{offset}{A number, or a vector with one value per row of \code{mat}, added to the linear predictor of the columns
+that are not climate: the part of it that \code{mat} does not carry (\code{\link[=designLinear]{designLinear()}}). Default 0.}
 }
 \value{
 A one-column numeric matrix, one value per row of \code{mat} (as \code{\link[=logisticAll]{logisticAll()}}).

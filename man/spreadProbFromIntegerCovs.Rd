@@ -18,7 +18,8 @@ spreadProbFromIntegerCovs(
   covPars,
   maxFireSpread,
   lowerSpreadProb,
-  covCentre = NULL
+  covCentre = NULL,
+  keepIntegers = FALSE
 )
 }
 \arguments{
@@ -81,7 +82,7 @@ length selects the variant \code{logisticAll} dispatches to -- except that a vec
 named \code{upperTail1} is always \code{logistic3pUpper}, whatever its length.}
 
 \item{covPars}{Numeric vector of covariate coefficients (same length as
-\code{ncol(mat)}); \code{mat \%*\% covPars} forms the linear predictor.}
+\code{ncol(mat)}); \code{mat \%*\% covPars + offset} forms the linear predictor.}
 
 \item{maxFireSpread}{A value for \code{spreadProb} that is considered impossible to go above. Default
 \link{spreadProbCeiling}, also the upper bound of \code{maxAsymptote}. \code{maxAsymptote} is the spread-probability
@@ -97,6 +98,11 @@ simulation work. Default \link{spreadProbFloor}.}
 \item{covCentre}{Optional named list or vector: \code{covCentre[[col]]} is subtracted from column \code{col}
 after rescaling, mutual exclusivity and the range assertion. \code{NULL} (default) does no centring.
 Supply the fitted values at prediction.}
+
+\item{keepIntegers}{Logical. \code{TRUE} puts on the result the attribute \code{"integerCodes"}: for each data column
+(\code{spreadSourceCols(colsToUse)}) the integer data as it was after the join, \verb{$raw}, and the rows \verb{$zeroed}
+whose rescaled value was 0 after the mutually exclusive step. \code{\link[=yearDesign]{yearDesign()}} stores those instead of the
+doubles.}
 }
 \value{
 This returns the full data.table to be used for fireSense, on the original numeric

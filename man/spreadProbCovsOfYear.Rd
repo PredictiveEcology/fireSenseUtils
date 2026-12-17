@@ -17,7 +17,8 @@ spreadProbCovsOfYear(
   covPars,
   maxFireSpread,
   lowerSpreadProb,
-  covCentre = NULL
+  covCentre = NULL,
+  keepIntegers = FALSE
 )
 }
 \description{
