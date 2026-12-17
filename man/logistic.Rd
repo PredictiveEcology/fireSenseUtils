@@ -28,7 +28,8 @@ logisticAll(
   gamma = spreadPowerLawGamma,
   shape = spreadPowerLawShape,
   lowerAsymptote = spreadProbFloor,
-  richardsNu = spreadRichardsNu
+  richardsNu = spreadRichardsNu,
+  offset = 0
 )
 }
 \arguments{
@@ -52,7 +53,7 @@ named \code{upperTail1} is always \code{logistic3pUpper}, whatever its length.}
 \item{mat}{Numeric matrix of covariate values, one row per observation.}
 
 \item{covPars}{Numeric vector of covariate coefficients (same length as
-\code{ncol(mat)}); \code{mat \%*\% covPars} forms the linear predictor.}
+\code{ncol(mat)}); \code{mat \%*\% covPars + offset} forms the linear predictor.}
 
 \item{lowerSpreadProb}{Numeric scalar in \verb{[0, 1]}. The lower asymptote
 (\code{par1}) used for the 2- and 3-parameter forms.}
@@ -72,6 +73,9 @@ wherever \code{logisticPars} may arrive without names, as inside the objective f
 \code{\link[=richardsLink]{richardsLink()}}), \link{spreadLowerAsymptoteMin} \verb{<= L <= spreadProbFloor} (\code{\link[=checkLinkParams]{checkLinkParams()}}); default \link{spreadProbFloor}; not used by the other links.}
 
 \item{richardsNu}{The \code{"richards"} link's \code{nu} (\code{\link[=richardsLink]{richardsLink()}}); default \link{spreadRichardsNu}; not used by the other links.}
+
+\item{offset}{A number, or a vector with one value per row of \code{mat}, added to the linear predictor: the part of it
+that \code{mat} does not carry (the intercept, and what \code{\link[=designLinear]{designLinear()}} folds out of an integer \code{mat}). Default 0.}
 }
 \value{
 Numeric vector of logistic values; same length as \code{x} (or

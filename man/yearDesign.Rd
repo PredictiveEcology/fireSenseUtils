@@ -20,13 +20,24 @@ yearDesign(
 \item{yr, annDTx1000, nonAnnualDTx1000, indexNonAnnual, covMinMax, mutuallyExclusive, colsToUse, doAssertions, covCentre}{As for \code{\link[=spreadProbFromIntegerCovs]{spreadProbFromIntegerCovs()}}; \code{annDTx1000} is the year's table.}
 }
 \value{
-an environment: \code{pixelID}, \code{mat}, and the slots \code{\link[=yearCrop]{yearCrop()}} fills.
+an environment: \code{pixelID}; \code{mat}, the covariate columns (not interactions) and \code{a}, \code{b}, their maps (named
+by column); \code{extra}, the interaction columns (a matrix, or \code{NULL}); \code{colsToUse}; and the slots \code{\link[=yearCrop]{yearCrop()}} fills.
 }
 \description{
-What \code{\link[=spreadProbCovsOfYear]{spreadProbCovsOfYear()}} gives for the year (\code{pixelID} and the \code{colsToUse} as a matrix), which does not depend on
-the parameters. The objective asks for it at every evaluation, so it is built once per process and year and kept in
-\code{.yearDesignCache}, under a key of the settings and the identity of the data, so a different fit never gets it.
-Without data tables to recognise (a mocked call) it is built every time. The caller must not change \verb{$mat} or
-\verb{$pixelID}.
+What \code{\link[=spreadProbCovsOfYear]{spreadProbCovsOfYear()}} gives for the year (\code{pixelID} and the \code{colsToUse}), which does not depend on
+the parameters, kept small. The objective asks for it at every evaluation, so it is built once per process and
+year and kept in \code{.yearDesignCache}, under a key of the settings and the identity of the data, so a different fit
+never gets it. Without data tables to recognise (a mocked call) it is built every time. The caller must not change
+\verb{$mat} or \verb{$pixelID}.
+}
+\details{
+The design matrix is not stored as the doubles of the model. Each covariate column is \code{a * x + b} of the integer
+data \code{x} (the x1000 data as joined; rescaled by \code{covMinMax}, divided by 1000 and centred by \code{covCentre} make the
+affine map), and the intercept is the constant 1. So \verb{$mat} holds the integers (4 bytes per value, no intercept
+column), \verb{$a} and \verb{$b} the maps, and \code{\link[=designLinear]{designLinear()}} folds them into the coefficients: \verb{sum_j beta_j (a_j x_j + b_j) = sum_j (beta_j a_j) x_j + sum_j beta_j b_j}. A cell that the mutually exclusive step zeroed is stored as the integer
+whose rescaled value is 0, so it is \code{-centre} after centring, as before. An interaction is not affine in the data
+(the product of two centred covariates, 0 where a fuel was cleared): its columns stay doubles in \verb{$extra}.
+When a covariate is not integer data (a mocked builder; or the stored integers do not give the design back to
+\code{1e-10}) the year keeps the doubles in \verb{$mat} with \code{a = 1}, \code{b = 0}, and everything else is the same.
 }
 \keyword{internal}

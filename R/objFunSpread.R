@@ -838,14 +838,15 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
   design <- yearDesign(yr, annDTx1000, nonAnnualDTx1000, indexNonAnnual, covMinMax, mutuallyExclusive,
                        colsToUse, doAssertions, covCentre = covCentre)
   yearPix <- design$pixelID
-  mat <- design$mat
+  ## the stored design is integers: its linear predictor is `lin$mat %*% lin$covPars + lin$offset` (see designLinear())
+  lin <- designLinear(design, covPars, climateRef)
   if (isTRUE(doAssertions)) warnLogisticAboveMax(logisticPars, maxFireSpread)
   spreadProb <- NULL
   ## the linear predictor and link parameters of the year; with climateRef and a power-law link (climate in the
   ## ceiling, or the activation) the parameters are per pixel. An activation with another link stops there.
-  linkIn <- if (linearLink || !is.null(activationIntercept)) spreadLinkInputs(mat, logisticPars, covPars, lowerSpreadProb, link, climateRef, powerLawPc50,
+  linkIn <- if (linearLink || !is.null(activationIntercept)) spreadLinkInputs(lin$mat, logisticPars, lin$covPars, lowerSpreadProb, link, lin$climateRef, powerLawPc50,
                                              powerLawGamma, powerLawShape, lowerAsymptote, richardsNu,
-                                             activationIntercept = activationIntercept)
+                                             activationIntercept = activationIntercept, offset = lin$offset)
   ## The gates only skip hopeless parameter sets (gateRefusal = "minLik"); under "simulate" they never run, and
   ## the plots leave out their panel.
   runGates <- !identical(gateRefusal, "simulate")
@@ -854,15 +855,16 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
   needP <- runGates || isTRUE(returnSims) || SpaDES.core::anyPlotting(plot.it)
   if (!whole || needP)
     spreadProb <- (if (linearLink) linearLinkProb(linkIn$x, link, linkIn$pars) else
-      spreadProbFromCovs(mat, logisticPars, covPars, lowerSpreadProb, link, climateRef = climateRef))
+      spreadProbFromCovs(lin$mat, logisticPars, lin$covPars, lowerSpreadProb, link, climateRef = lin$climateRef,
+                         offset = lin$offset))
   ## What the gates and the saturation summary look at. With climate outside the ceiling (climateRef) it is
   ## p0, the spread probability at the reference climate: the part the ceiling applies to. A dry year
   ## legitimately takes p past maxFireSpread under that link, and a gate on p would refuse exactly the
   ## years that carry the climate signal. Without climateRef it is spreadProb itself, as always, and so with the
   ## activation: its climate moves each pixel below its own ceiling, never past p50 (= logisticPars[1] then).
   pGate <- if (!needP) NULL else if (is.null(climateRef) || !is.null(activationIntercept)) spreadProb else
-    as.numeric(spreadProbFromCovs(mat, logisticPars, covPars, lowerSpreadProb, link, climateRef = climateRef,
-                                  climateAtRef = TRUE, powerLawGamma = powerLawGamma, powerLawShape = powerLawShape,
+    as.numeric(spreadProbFromCovs(lin$mat, logisticPars, lin$covPars, lowerSpreadProb, link, climateRef = lin$climateRef,
+                                  offset = lin$offset, climateAtRef = TRUE, powerLawGamma = powerLawGamma, powerLawShape = powerLawShape,
                                   lowerAsymptote = lowerAsymptote, richardsNu = richardsNu, powerLawPc50 = powerLawPc50))
   pSummary <- if (isTRUE(returnSims)) spreadProbSummary(pGate, ceiling = logisticPars[1])
   ## Initialised here, not inside the branch below, because the function returns
@@ -1144,6 +1146,7 @@ objFunInner <- function(yr, annDTx1000, par, parsModel, # normal
         #   mai = c(0.2, 0.3, 0.4, 0.1)
         # )
         
+        mat <- designMatrix(design) # the design as the model has it, for the plots only
         lapply(colsToUse, function(cn) hist(mat[, cn], main = cn))
         mtext(side = 3, "Histograms of distribution of rescaled variables", outer = TRUE, line = -1)
         if (runGates) hist(nonEdgeValues, main = "spreadProb")
@@ -1409,6 +1412,10 @@ sizeLikT <- function(size, N, df) {
 #'   step and before centring, so fitting and prediction form it identically.
 #'
 #' @inheritParams logisticAll
+#' @param keepIntegers Logical. `TRUE` puts on the result the attribute `"integerCodes"`: for each data column
+#'   (`spreadSourceCols(colsToUse)`) the integer data as it was after the join, `$raw`, and the rows `$zeroed`
+#'   whose rescaled value was 0 after the mutually exclusive step. [yearDesign()] stores those instead of the
+#'   doubles.
 #'
 #' @return This returns the full data.table to be used for fireSense, on the original numeric 
 #'   i.e., real scale, with the `x1000` reversed.
@@ -1418,7 +1425,7 @@ sizeLikT <- function(size, N, df) {
 spreadProbFromIntegerCovs <- function(shortAnnDTx1000 = NULL, annDTx1000, nonAnnualDTx1000,
                                       indexNonAnnual, yr, covMinMax = NULL, mutuallyExclusive, colsToUse,
                                       doAssertions, logisticPars, covPars, maxFireSpread,
-                                      lowerSpreadProb, covCentre = NULL) {
+                                      lowerSpreadProb, covCentre = NULL, keepIntegers = FALSE) {
   # rescaleA <- function(annDTx1000, shortAnnDTx1000, nonAnnualDTx1000, indexNonAnnual,
   #                      yr, covMinMax, mutuallyExclusive, colsToUse, doAssertions, logisticPars,
   #                      maxFireSpread, covPars, lowerSpreadProb) {
@@ -1442,6 +1449,9 @@ spreadProbFromIntegerCovs <- function(shortAnnDTx1000 = NULL, annDTx1000, nonAnn
            "vegetation year a fire year uses")
     }
   }
+  srcCols <- spreadSourceCols(colsToUse) # the data columns: the covariates, and those an interaction multiplies
+  if (keepIntegers) raw <- lapply(stats::setNames(nm = intersect(srcCols, names(shortAnnDTx1000))),
+                                  function(cn) shortAnnDTx1000[[cn]])
   if (!is.null(covMinMax)) {
     for (cn in colnames(covMinMax)) {
       set(
@@ -1460,8 +1470,8 @@ spreadProbFromIntegerCovs <- function(shortAnnDTx1000 = NULL, annDTx1000, nonAnn
       mutuallyExclusiveCols = mutuallyExclusive
     )
   }
+  if (keepIntegers) zeroed <- lapply(stats::setNames(nm = names(raw)), function(cn) which(shortAnnDTx1000[[cn]] == 0))
   # mat <- as.matrix(shortAnnDTx1000[, ..colsToUse]) / 1000
-  srcCols <- spreadSourceCols(colsToUse) # the data columns: the covariates, and those an interaction multiplies
   for (cn2 in srcCols) {
     set(shortAnnDTx1000, NULL, cn2, shortAnnDTx1000[[cn2]] / 1000)
   }
@@ -1493,6 +1503,7 @@ spreadProbFromIntegerCovs <- function(shortAnnDTx1000 = NULL, annDTx1000, nonAnn
 
   ## The intercept is a constant 1, added last so it is never rescaled, centred or asserted on.
   if (spreadInterceptTxt %in% colsToUse) set(shortAnnDT, NULL, spreadInterceptTxt, 1)
+  if (keepIntegers) data.table::setattr(shortAnnDT, "integerCodes", list(raw = raw, zeroed = zeroed))
 
   # covPars <- tail(x = par, n = parsModel)
   # logisticPars <- head(x = par, n = length(par) - parsModel)
