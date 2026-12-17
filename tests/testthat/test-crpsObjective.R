@@ -368,7 +368,14 @@ test_that("the year climate is standardised once: given as raw yearly means, or 
     ## the module hands the means over; the objective standardises once, as it does from the column
     expect_equal(ob(none, annualClimateCovariate = "MyClim", yearClimateZ = means)[c("crpsClimateSlope", "crpsAnnualArea")],
                  ob(col, annualClimateCovariate = "MyClim")[c("crpsClimateSlope", "crpsAnnualArea")])
-    ## and a z that was already standardised would be scaled a second time (what the module must not hand over)
+    ## the pre-fix module handed over an already standardised z, which the objective scaled a second time: that is no
+    ## longer the same objective whenever the power of 10 is not 1 (z = +-0.067 became +-6.7 for means 23.3 and 22)
+    pre <- ob(none, annualClimateCovariate = "MyClim", yearClimateZ = spreadYearClimate(an, "MyClim"))
+    zStd <- spreadYearClimate(an, "MyClim")                 # idempotent only when its own power of 10 is 1 (150/350 and 0.4/0.9)
+    if (!isTRUE(all.equal(zStd, standardiseYearClimate(zStd))))
+      expect_false(isTRUE(all.equal(pre[c("crpsClimateSlope", "crpsAnnualArea")],
+                                    ob(col, annualClimateCovariate = "MyClim")[c("crpsClimateSlope", "crpsAnnualArea")])))
+    ## and the standardisation it applies is the one rule
     expect_equal(unname(standardiseYearClimate(means)), (m - mean(m)) / powerOf10Scale(m))
   }
 })
