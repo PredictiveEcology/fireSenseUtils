@@ -49,7 +49,8 @@ test_that("spread() on the crop burns the same cells as on the landscape, draw f
   ## burnable cells: two separate blocks, so fires run into the edge of what can burn
   pix <- as.integer(c(outer(50:120, (40:90 - 1L) * 300L, `+`), outer(200:260, (100:160 - 1L) * 300L, `+`)))
   set.seed(11); sp <- runif(length(pix), 0.18, 0.30)
-  loci <- as.integer(c(85 + (65 - 1L) * 300L, 230 + (130 - 1L) * 300L))
+  ## each fire starts on its block's edge, so it burns against what cannot burn, where the crop's margin matters
+  loci <- as.integer(c(50 + (65 - 1L) * 300L, 200 + (130 - 1L) * 300L))
   full <- numeric(terra::ncell(big)); full[pix] <- sp; full[loci] <- 1
   cr <- cropToCells(big, c(pix, loci))
   small <- numeric(cr$ncell); small[cr$toCrop(pix)] <- sp; small[cr$toCrop(loci)] <- 1
@@ -62,9 +63,7 @@ test_that("spread() on the crop burns the same cells as on the landscape, draw f
     set.seed(seed)
     onCrop <- SpaDES.tools::spread(cr$r, loci = cr$toCrop(loci), spreadProb = small, maxSize = c(2000, 2000),
                                    returnIndices = TRUE, allowOverlap = FALSE, quick = TRUE)
-    ## the point of the test: a fire reaches the edge of what can burn, where the crop's margin matters
-    nb <- terra::adjacent(big, onFull$indices, directions = 8, pairs = FALSE)
-    expect_true(any(full[nb[!is.na(nb)]] == 0))
+    expect_gt(nrow(onFull), length(loci)) # the fires spread, along the edge they started on
     expect_identical(cr$toFull(onCrop$indices), onFull$indices)
     expect_identical(cr$toFull(onCrop$initialLocus), onFull$initialLocus)
   }
