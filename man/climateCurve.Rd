@@ -29,7 +29,7 @@ by reference: each \verb{<var>_curve} column is added; the variable stays.}
 \code{climateTermBase()} work as for the split terms (internal, in \code{R/climateSplit.R}).
 
 \code{climateCurvePars()}: a named list, one element per variable of \code{vars}: \code{c(k = , s = )}, the median and the
-sd. Stops for a variable whose sd is not above 0 (a constant or missing climate has no curve).
+power of 10. Stops for a variable with no finite value (a missing climate has no curve).
 
 \code{addClimateCurve()}: \code{dt}, invisibly. \code{NA} climate gives \code{NA}.
 }
@@ -40,7 +40,7 @@ and steeper above it when the coefficient is positive. The coefficient's sign is
 dry side instead.
 }
 \details{
-\code{k} is the \code{stats::median(na.rm = TRUE)} and \code{s} the \code{stats::sd(na.rm = TRUE)} of \code{C} over the burnable pixels of the
+\code{k} is the \code{stats::median(na.rm = TRUE)} and \code{s} the automatic power of 10 (\code{\link[=powerOf10Scale]{powerOf10Scale()}}) of \code{C} over the burnable pixels of the
 ELF in all the fit's years (\code{climateCurvePars()}), on the scale of the climate layer before the x1000 integer storage.
 They are one pair of numbers per variable for the ELF, stored in the ledger row (\code{spreadFitClimateCurveParsTxt};
 \code{ledgerClimateCurvePars()}), and the prediction builds the term from them with \code{addClimateCurve()}, so the terms agree.

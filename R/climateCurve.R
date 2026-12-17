@@ -23,7 +23,7 @@ softplus <- function(x, s = 1) pmax(x, 0) + s * log1p(exp(-abs(x) / s))
 #' and steeper above it when the coefficient is positive. The coefficient's sign is free; a negative value flattens the
 #' dry side instead.
 #'
-#' `k` is the `stats::median(na.rm = TRUE)` and `s` the `stats::sd(na.rm = TRUE)` of `C` over the burnable pixels of the
+#' `k` is the `stats::median(na.rm = TRUE)` and `s` the automatic power of 10 ([powerOf10Scale()]) of `C` over the burnable pixels of the
 #' ELF in all the fit's years (`climateCurvePars()`), on the scale of the climate layer before the x1000 integer storage.
 #' They are one pair of numbers per variable for the ELF, stored in the ledger row (`spreadFitClimateCurveParsTxt`;
 #' `ledgerClimateCurvePars()`), and the prediction builds the term from them with `addClimateCurve()`, so the terms agree.
@@ -42,12 +42,12 @@ climateCurveSuffix <- "_curve"
 #' @param ref `data.table` with the climate variables `vars`: the rows (the ELF's burnable pixels in all the fit's
 #'   years) the centre and scale are taken over.
 #' @return `climateCurvePars()`: a named list, one element per variable of `vars`: `c(k = , s = )`, the median and the
-#'   sd. Stops for a variable whose sd is not above 0 (a constant or missing climate has no curve).
+#'   power of 10. Stops for a variable with no finite value (a missing climate has no curve).
 #' @export
 #' @rdname climateCurve
 climateCurvePars <- function(ref, vars) {
   pars <- lapply(stats::setNames(vars, vars), function(v)
-    c(k = stats::median(ref[[v]], na.rm = TRUE), s = stats::sd(ref[[v]], na.rm = TRUE)))
+    c(k = stats::median(ref[[v]], na.rm = TRUE), s = powerOf10Scale(ref[[v]])))
   checkClimateCurvePars(pars)
   pars
 }

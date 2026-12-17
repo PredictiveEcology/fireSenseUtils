@@ -115,9 +115,9 @@ utils::globalVariables(c(
 #'
 #' @param annualClimateCovariate The climate covariate whose yearly mean gives `z`, the one the ignition year-climate term
 #'   and the hindcast validation use (default `"CMDsm"`); a column of `annualDTx1000`. If it is not there, give `yearClimateZ`.
-#' @param yearClimateZ `NULL` (default), or a named numeric (by fit year) of the standardised year climate, from another source
-#'   than `annualDTx1000` (the ignition fit's covariates: [spreadYearClimate()] `covariates =`); used instead of `annualClimateCovariate`,
-#'   standardised again over the fit years.
+#' @param yearClimateZ `NULL` (default), or a named numeric (by fit year) of the yearly means of the year climate, from another source
+#'   than `annualDTx1000` (the ignition fit's covariates: [spreadYearClimate()] `covariates =`, `standardise = FALSE`); used instead of
+#'   `annualClimateCovariate`. Not standardised: the objective standardises them once, over the fit years ([standardiseYearClimate()]).
 #'
 #' @param gateRefusal What a year that fails [spreadProbGateTest()] gets. `"minLik"` (default): it is not
 #'   simulated and scores as if every fire stayed one pixel (`"crps"`), or the `minLik` floor (the

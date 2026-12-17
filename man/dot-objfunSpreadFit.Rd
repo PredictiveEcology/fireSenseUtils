@@ -301,9 +301,9 @@ term's scale is unchanged on average. \code{z} is \code{yearClimateZ}, else \cod
 \item{annualClimateCovariate}{The climate covariate whose yearly mean gives \code{z}, the one the ignition year-climate term
 and the hindcast validation use (default \code{"CMDsm"}); a column of \code{annualDTx1000}. If it is not there, give \code{yearClimateZ}.}
 
-\item{yearClimateZ}{\code{NULL} (default), or a named numeric (by fit year) of the standardised year climate, from another source
-than \code{annualDTx1000} (the ignition fit's covariates: \code{\link[=spreadYearClimate]{spreadYearClimate()}} \verb{covariates =}); used instead of \code{annualClimateCovariate},
-standardised again over the fit years.}
+\item{yearClimateZ}{\code{NULL} (default), or a named numeric (by fit year) of the yearly means of the year climate, from another source
+than \code{annualDTx1000} (the ignition fit's covariates: \code{\link[=spreadYearClimate]{spreadYearClimate()}} \verb{covariates =}, \code{standardise = FALSE}); used instead of
+\code{annualClimateCovariate}. Not standardised: the objective standardises them once, over the fit years (\code{\link[=standardiseYearClimate]{standardiseYearClimate()}}).}
 
 \item{gateRefusal}{What a year that fails \code{\link[=spreadProbGateTest]{spreadProbGateTest()}} gets. \code{"minLik"} (default): it is not
 simulated and scores as if every fire stayed one pixel (\code{"crps"}), or the \code{minLik} floor (the

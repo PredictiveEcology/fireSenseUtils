@@ -1,5 +1,5 @@
 ## softplus(), climateCurve*(), addClimateCurve(), ledgerClimateCurvePars(): the climate covariate with a smooth curve term
-## at the ELF's median, with the ELF's sd as the scale of the bend
+## at the ELF's median, with the power of 10 of the ELF's climate as the scale of the bend
 
 refTable <- function() {
   data.table::data.table(year = rep(c("year1990", "year1991"), each = 4), pixelID = rep(1:4, 2),
@@ -28,16 +28,16 @@ test_that("the term is named <var>_curve, per variable", {
   expect_identical(isClimateSplitCol("CMD_curve"), FALSE)
 })
 
-test_that("the centre is the median and the scale the sd over the reference rows of all years, NA left out", {
+test_that("the centre is the median and the scale the power of 10 over the reference rows of all years, NA left out", {
   pars <- climateCurvePars(refTable(), c("CMD", "Tmaxsm"))
   expect_identical(names(pars), c("CMD", "Tmaxsm"))
-  expect_identical(pars$CMD, c(k = 70, s = stats::sd(refTable()$CMD)))
-  expect_identical(pars$Tmaxsm, c(k = 4, s = stats::sd(1:7)))
+  expect_identical(pars$CMD, c(k = 70, s = powerOf10Scale(refTable()$CMD)))
+  expect_identical(pars$Tmaxsm, c(k = 4, s = powerOf10Scale(1:7)))
 })
 
-test_that("a constant climate has no curve", {
-  ref <- data.table::data.table(CMD = rep(5, 4))
-  expect_error(climateCurvePars(ref, "CMD"), "scale `s` above 0 for CMD")
+test_that("a constant climate has a curve (its scale is a power of 10); a missing one has none", {
+  expect_identical(climateCurvePars(data.table::data.table(CMD = rep(5, 4)), "CMD")$CMD, c(k = 5, s = 1))
+  expect_error(climateCurvePars(data.table::data.table(CMD = rep(NA_real_, 4)), "CMD"), "scale `s` above 0 for CMD")
 })
 
 test_that("the term is softplus(C - k, s); C stays; NA stays NA", {

@@ -81,27 +81,32 @@ yearClimateMultiplier <- function(yearClimate, yearMean) {
 #' the spread data (`annualDTx1000`) when it is a column there, else from `covariates`, the table the ignition fit
 #' reads (`year`, the climate columns and, if present, `coreFraction`; [yearClimateMeans()] averages its core rows).
 #'
-#' @param annualDTx1000 Named list of the annual covariate tables, one per year ([.objfunSpreadFit()]).
+#' @param annualDTx1000 Named list of the annual covariate tables, one per year ([.objfunSpreadFit()]), the covariates as integers x 1000: the yearly means are divided by 1000, so they are in the covariate's own unit (as the ignition covariates are).
 #' @param variable The climate covariate, matched ignoring underscores ([yearClimateColumn()]); default `"CMDsm"`.
 #' @param years The fit years (character, names of `annualDTx1000`; a leading non-digit prefix such as `"year"`
 #'   is dropped to match `covariates$year`); default all of `annualDTx1000`.
 #' @param covariates `NULL`, or the ignition covariates table, used when `variable` is not in `annualDTx1000`.
+#' @param standardise `FALSE` gives the yearly means, not standardised. The spread objective standardises over the years it fits,
+#'   once, so a caller that gives it the climate (`yearClimateZ`) gives the means.
 #' @return A named numeric (by year), with mean 0, in units of the power of 10 of the yearly means (all 0 if the years do not differ); `NULL` if `variable`
 #'   is in neither source.
 #' @export
-spreadYearClimate <- function(annualDTx1000, variable = "CMDsm", years = names(annualDTx1000), covariates = NULL) {
+spreadYearClimate <- function(annualDTx1000, variable = "CMDsm", years = names(annualDTx1000), covariates = NULL,
+                              standardise = TRUE) {
   col <- matchIgnoringUnderscores(variable, names(annualDTx1000[[1]]))
   if (!is.na(col)) {
     ## years are labelled by position, so any year names work (yearClimateMeans() reads the year as a number)
     yrDT <- data.table::rbindlist(stats::setNames(annualDTx1000[years], seq_along(years)), idcol = yearTxt,
                                   use.names = TRUE, fill = TRUE)
     m <- yearClimateMeans(yrDT[, c(yearTxt, col), with = FALSE], col)
-    mean <- stats::setNames(m$mean, years[m$year])[years]
+    ## `annualDTx1000` holds the covariates as integers x 1000: the means are in the covariate's own unit, as the ignition
+    ## covariates' are, so the power of 10 scale is the same from either source
+    mean <- stats::setNames(m$mean / 1000, years[m$year])[years]
   } else if (!is.null(covariates) && !is.na(matchIgnoringUnderscores(variable, names(covariates)))) {
     m <- yearClimateMeans(covariates, variable)
     mean <- stats::setNames(m$mean[match(as.numeric(sub("^\\D+", "", years)), m$year)], years)
   } else return(NULL)
-  standardiseYearClimate(mean)
+  if (standardise) standardiseYearClimate(mean) else mean
 }
 
 #' Standardise the yearly climate of a fit

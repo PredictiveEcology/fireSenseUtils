@@ -8,11 +8,12 @@ spreadYearClimate(
   annualDTx1000,
   variable = "CMDsm",
   years = names(annualDTx1000),
-  covariates = NULL
+  covariates = NULL,
+  standardise = TRUE
 )
 }
 \arguments{
-\item{annualDTx1000}{Named list of the annual covariate tables, one per year (\code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}}).}
+\item{annualDTx1000}{Named list of the annual covariate tables, one per year (\code{\link[=.objfunSpreadFit]{.objfunSpreadFit()}}), the covariates as integers x 1000: the yearly means are divided by 1000, so they are in the covariate's own unit (as the ignition covariates are).}
 
 \item{variable}{The climate covariate, matched ignoring underscores (\code{\link[=yearClimateColumn]{yearClimateColumn()}}); default \code{"CMDsm"}.}
 
@@ -20,6 +21,9 @@ spreadYearClimate(
 is dropped to match \code{covariates$year}); default all of \code{annualDTx1000}.}
 
 \item{covariates}{\code{NULL}, or the ignition covariates table, used when \code{variable} is not in \code{annualDTx1000}.}
+
+\item{standardise}{\code{FALSE} gives the yearly means, not standardised. The spread objective standardises over the years it fits,
+once, so a caller that gives it the climate (\code{yearClimateZ}) gives the means.}
 }
 \value{
 A named numeric (by year), with mean 0, in units of the power of 10 of the yearly means (all 0 if the years do not differ); \code{NULL} if \code{variable}

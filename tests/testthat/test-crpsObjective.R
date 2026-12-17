@@ -257,9 +257,9 @@ test_that("spreadYearClimate() is the yearly mean of the named covariate (defaul
   z <- spreadYearClimate(an)                                          # default "CMDsm"
   expect_named(z, yrs)
   expect_equal(mean(z), 0)
-  expect_equal(unname(z), (c(1000, 2000, 6000) - 3000) / 1000)  # centre = fit-years mean, scale = power of 10 of the means
+  expect_equal(unname(z), (c(1, 2, 6) - 3) / 1)  # annualDTx1000 is x 1000: means 1, 2, 6; centre = fit-years mean, scale = power of 10 of the means
   expect_equal(spreadYearClimate(an, "CMD_sm"), z)                    # underscores ignored, as the ignition term
-  expect_equal(unname(spreadYearClimate(an, years = yrs[2:3])), c(-2000, 2000) / 1000)
+  expect_equal(unname(spreadYearClimate(an, years = yrs[2:3])), c(-2, 2) / 1)
   expect_null(spreadYearClimate(an, "CMDsp"))                         # in neither source
   ## not in the spread data: the ignition fit's covariates, by year number, core rows only (yearClimateMeans())
   ign <- data.frame(year = rep(2001:2003, each = 3), CMDsp = c(1, 2, 3, 10, 20, 30, 5, 5, 5),
@@ -340,6 +340,37 @@ test_that(".objfunSpreadFit(): the year climate is annualClimateCovariate, or ye
   mc <- list(data.table::data.table(MyClim = 10L), data.table::data.table(MyClim = 30L))
   expect_equal(ob(mc, annualClimateCovariate = "MyClim")[["crpsClimateSlope"]],
                ob(none, yearClimateZ = c(`2004` = -1, `2005` = 1))[["crpsClimateSlope"]])
+})
+
+test_that("the year climate is standardised once: given as raw yearly means, or as the column, the objective's z is the same", {
+  sizes <- data.table::data.table(year = c("2004", "2004", "2005", "2005"), rep = c(1, 2, 1, 2), N = c(20, 30, 40, 60))
+  ob <- function(cov, ...) {
+    local_mocked_bindings(
+      objFunInner = function(yr, ...) list(allFireSizes = sizes$N, crpsFire = 1.5, crpsSizes = sizes),
+      .package = "fireSenseUtils")
+    land <- terra::rast(nrows = 20, ncols = 20, xmin = 0, xmax = 20, ymin = 0, ymax = 20, vals = 1)
+    fireSenseUtils::.objfunSpreadFit(
+      par = c(0.27, 1, 1, 1), landscape = land, tests = "crps", crpsWeights = list(annualArea = 3, climateSlope = 1),
+      annualDTx1000 = list(`2004` = cbind(data.table::data.table(pixelID = 1:400, cov = 0L), cov[[1]]),
+                           `2005` = cbind(data.table::data.table(pixelID = 1:400, cov = 0L), cov[[2]])),
+      nonAnnualDTx1000 = list(`2004_2005` = data.table::data.table(pixelID = 1:400)), formulaToFit = "~ 0 + cov",
+      historicalFires = list(`2004` = data.frame(size = 5, cells = 1L, ids = 1L), `2005` = data.frame(size = 95, cells = 2L, ids = 1L)),
+      fireBufferedListDT = list(`2004` = data.table::data.table(ids = 1L, pixelID = 1:400),
+                                `2005` = data.table::data.table(ids = 1L, pixelID = 1:400)),
+      Nreps = 2L, doAssertions = FALSE, verbose = 0, returnTerms = TRUE, annualAreaYearWeights = "climate", ...)
+  }
+  none <- list(NULL, NULL)
+  for (m in list(c(23.3, 22), c(150, 350), c(0.4, 0.9))) {      # scales 10, 100, 0.1: never 1
+    col <- list(data.table::data.table(MyClim = m[1] * 1000), data.table::data.table(MyClim = m[2] * 1000))   # x 1000, as annualDTx1000
+    an <- list(`2004` = col[[1]], `2005` = col[[2]])
+    means <- spreadYearClimate(an, "MyClim", standardise = FALSE)
+    expect_equal(unname(means), m)
+    ## the module hands the means over; the objective standardises once, as it does from the column
+    expect_equal(ob(none, annualClimateCovariate = "MyClim", yearClimateZ = means)[c("crpsClimateSlope", "crpsAnnualArea")],
+                 ob(col, annualClimateCovariate = "MyClim")[c("crpsClimateSlope", "crpsAnnualArea")])
+    ## and a z that was already standardised would be scaled a second time (what the module must not hand over)
+    expect_equal(unname(standardiseYearClimate(means)), (m - mean(m)) / powerOf10Scale(m))
+  }
 })
 
 test_that("a given yearClimateZ is standardised again over the fit years: centred, scaled by a power of 10", {
